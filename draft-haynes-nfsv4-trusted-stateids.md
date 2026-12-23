@@ -1049,7 +1049,7 @@ tsa_iomode:
 tsa_expire:
 : The expiry of the grant, computed and checked as
   specified in {{sec-expiry}}. The data server MUST reject a
-  tv_nseconds value outside the range zero through 999999999 with
+  tsa_expire.nseconds value outside the range zero through 999999999 with
   NFS4ERR_INVAL.
 
 tsa_principal:
