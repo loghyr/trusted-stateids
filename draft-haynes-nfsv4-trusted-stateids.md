@@ -432,16 +432,41 @@ lease.
 The deployment MUST maintain a known upper bound, delta, on the
 difference between metadata server and data server clocks. A data
 server MUST stop admitting I/O under a binding when its local time
-plus delta reaches the binding's expiry. This conservative comparison
-can expire access early; it prevents clock skew from extending access
-beyond the metadata server's lease deadline. NTP {{RFC5905}} is one
+plus delta reaches the binding's expiry. NTP {{RFC5905}} is one
 possible operational tool for maintaining the bound.
+
+The clock assumptions also cover clock rates and the conversion
+between UTC and elapsed lease time. The metadata server MUST choose
+an expiry that, under those bounds, stops admission by the client's
+elapsed-time lease deadline. The bounds MUST remain valid from
+request issuance through expiry, including time spent in transit.
+A bound on pairwise clock offset alone does not satisfy this rule.
+
+At installation, the data server MUST establish a conservative
+elapsed-time deadline under the same bounds. It MUST check both
+that deadline and the absolute-time comparison before admitting I/O.
+Clock adjustments MUST NOT move an installed deadline later.
+An identical or earlier registration MUST NOT extend that deadline;
+only an authorized renewal with a later expiry can extend it.
+Elapsed-time measurement MUST account for suspension.
 
 If the bound cannot be maintained, the data server MUST stop
 admitting trusted-stateid I/O and the metadata server MUST stop
 issuing affected grants. Client I/O can continue through the metadata
 server if that path is available. An implementation MUST NOT extend a
 grant based on an unbounded clock assumption.
+
+A discontinuous clock adjustment or unaccounted suspension invalidates
+the clock assumptions for outstanding grants and control requests.
+A data server detecting that condition MUST suspend affected trusted
+I/O and reject registrations with NFS4ERR_DELAY. Before trusted access
+resumes, the deployment MUST restore clock confidence and the metadata
+server MUST resolve registrations issued under the old assumptions.
+It MUST then complete an issuer-wide BULK_REVOKE_STATEID and use fresh
+trusted stateids. The ordering and drain rules in {{sec-revocation}}
+apply. A delayed request from the old clock domain cannot be installed
+after that barrier. Restart without trustworthy clock continuity
+requires the same withdrawal before registration resumes.
 
 The metadata server MUST renew required bindings before their
 conservative data server expiry while the client's lease and layout

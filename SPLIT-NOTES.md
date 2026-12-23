@@ -219,3 +219,9 @@ draft repository, and no draft or Git branch was published.
     and explains the portability limit of printable names. Registration
     validates configured name syntax; it cannot decode an absent
     mechanism identifier. This resolves consolidated SEC-1.
+21. NORMATIVE: bound UTC-to-elapsed lease conversion and clock rates,
+    including registrations in transit. Check a conservative elapsed
+    deadline as well as absolute expiry. Clock discontinuity or lost
+    continuity requires fail-closed withdrawal of the old issuer
+    scope before fresh registration. This resolves consolidated SEC-2
+    without changing timestamps or adding a completion operation.
