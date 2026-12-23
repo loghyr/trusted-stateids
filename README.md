@@ -1,0 +1,51 @@
+# pNFS Trusted Stateid Control Protocol
+
+Working source for the individual Internet-Draft
+`draft-haynes-nfsv4-trusted-stateids`.
+
+The draft defines TRUST_STATEID, REVOKE_STATEID, and
+BULK_REVOKE_STATEID, with a complete binding to the Flexible File
+layout in RFC 8435. It has no normative dependency on Flex Files v2.
+The operation numbers remain 89, 90, and 91.
+
+This repository is local. No remote, hosted editor's copy, or
+Datatracker submission has been configured.
+
+## Build
+
+The Makefile uses Martin Thomson's
+[i-d-template](https://github.com/martinthomson/i-d-template).
+On the first build it obtains the template in the ignored `lib/`
+directory. The template installs its Python and Ruby dependencies
+locally. Git, GNU make, Python 3.10 or later, Ruby with Bundler, and
+the dependencies listed in the template's
+[setup instructions](https://github.com/martinthomson/i-d-template/blob/main/doc/SETUP.md)
+are required. PDF output also requires Enscript and Ghostscript.
+
+```sh
+make                 # paginated text and HTML, plus template lint
+make pdf             # PDF from the paginated text
+make check-source    # source, references, and split-boundary checks
+make xdr             # extract the extension declarations
+make idnits          # check the rendered Internet-Draft
+```
+
+To compile the extension against the published NFSv4.2 XDR:
+
+```sh
+make check-xdr BASE_NFS4_XDR=/path/to/rfc7863.txt
+```
+
+The base input can be RFC 7863 text with extraction sentinels or its
+already extracted XDR. The check assembles the added operation and
+dispatch definitions in a temporary directory and invokes `rpcgen`.
+It does not modify the base file.
+
+The GitHub workflow builds and saves artifacts. It does not upload
+the draft or publish a website.
+
+## Review
+
+[SPLIT-NOTES.md](SPLIT-NOTES.md) records provenance, intentional
+changes from the parent draft, and design limits for author review.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for IETF contribution rules.

@@ -1,0 +1,27 @@
+name: Build Internet-Draft
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and check source
+        uses: martinthomson/i-d-template@v1
+        with:
+          make: all check-source xdr
+      - name: Save rendered draft and XDR
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusted-stateids
+          path: |
+            draft-*.html
+            draft-*.txt
+            trusted-stateids.x
