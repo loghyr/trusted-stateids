@@ -10,7 +10,9 @@ $(LIBDIR)/main.mk:
 	git clone -q --depth 10 -b main \
 	  https://github.com/martinthomson/i-d-template $(LIBDIR)
 
-.PHONY: check-source xdr check-xdr
+.PHONY: ci check-source xdr check-xdr
+ci: all check-source xdr
+
 check-source:
 	python3 tools/check-source.py $(DRAFT).md
 

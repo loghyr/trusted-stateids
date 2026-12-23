@@ -16,7 +16,7 @@ jobs:
       - name: Build and check source
         uses: martinthomson/i-d-template@v1
         with:
-          make: all check-source xdr
+          make: ci
       - name: Save rendered draft and XDR
         uses: actions/upload-artifact@v4
         with:
