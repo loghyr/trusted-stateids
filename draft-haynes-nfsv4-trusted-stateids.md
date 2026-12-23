@@ -98,8 +98,6 @@ in {{RFC7862}} and {{RFC7863}}.
 The general control operations do not depend on another layout
 specification. A consuming specification defines how it distributes
 stateids and applies registered authorization to its data operations.
-The control protocol has no knowledge of encodings, chunk formats,
-or data repair algorithms.
 
 # Requirements Language
 
