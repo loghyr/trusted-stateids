@@ -184,7 +184,7 @@ specifies a global stateid in ffds_stateid for tightly coupled
 devices. Those requirements are the relevant starting point for
 extending Flexible File authorization.
 
-This document updates Sections 2, 2.3, 5.1, and 7 of {{RFC8435}} by
+This document updates Sections 2, 2.3, 5.1, 7, and 10 of {{RFC8435}} by
 defining an additional, explicitly specified authorization model. In
 this model, ffds_stateid carries an independently allocated trusted
 stateid registered for data I/O by TRUST_STATEID. The data server
@@ -910,6 +910,15 @@ does not assert that registration has been restored. A failure to
 restore registration MUST NOT be returned as an error in processing
 the report. Errors associated with the reported layout stateid or
 file retain their base protocol meanings.
+
+{{Section 15.6.4 of RFC7862}} recommends reporting persistent errors
+and handling transient problems at the client. Missing registration
+requires metadata server authority to restore it; client retries
+alone cannot repair the loss. This binding therefore requires the
+LAYOUTERROR report even when restoration might complete quickly.
+That requirement updates the optional reporting choice in
+{{Section 10 of RFC8435}} for this binding. The required NFSv4.2
+metadata server path is specified in {{sec-flex-device}}.
 
 The client MUST choose a positive initial retry delay, a finite
 maximum delay no smaller than the initial delay, and a positive,

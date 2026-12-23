@@ -35,7 +35,7 @@ The following are substantive protocol choices in this initial draft.
 They are not claims that the parent already specified these behaviors.
 
 1. **NORMATIVE: RFC relationship.** The draft updates RFC 8435
-   Sections 2, 2.3, 5.1, and 7. RFC 8881 Section 13 describes
+   Sections 2, 2.3, 5.1, 7, and 10. RFC 8881 Section 13 describes
    LAYOUT4_NFSV4_1_FILES; the specific layout-stateid prohibition
    is in Section 13.9.1. It is not asserted to govern every NFS
    storage protocol or Flexible File I/O directly.
@@ -250,3 +250,10 @@ draft repository, and no draft or Git branch was published.
     of XREF-1. The proposed bit does not overlap the published base
     or locally inspected erasure/proxy/recall-device draft bits;
     publication still requires coordinated value review.
+25. NORMATIVE: identify RFC 8435 Section 10 in the update scope.
+    The negotiated binding requires NFSv4.2 on the metadata path
+    and mandatory LAYOUTERROR processing. Missing registration
+    requires issuer action, explaining the report despite the
+    general persistent-error guidance in RFC 7862 Section 15.6.4.
+    This resolves consolidated STRUCTURE-2; reply semantics stay
+    notification-only.
