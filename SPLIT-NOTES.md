@@ -54,10 +54,10 @@ They are not claims that the parent already specified these behaviors.
 5. **EDITORIAL: stateid field names.** tsa_layout_stateid and
    rsa_layout_stateid become tsa_stateid and rsa_stateid. This
    changes source identifiers, not their types or wire positions.
-6. **NORMATIVE: principal grants.** Multiple principal bindings can
-   share a grant only when they share its rights and revocation
-   fate. Principal-specific expiry is explicit. An empty binding
-   cannot satisfy an RPCSEC_GSS principal check.
+6. **NORMATIVE: principal grants.** Each grant has one immutable
+   principal binding. Renewal cannot add or change a principal.
+   An empty binding cannot satisfy an RPCSEC_GSS principal check.
+   The initial multi-principal design was removed in decision 18.
 7. **NORMATIVE: control authentication.** The pNFS role flag is
    checked in addition to authenticated issuer authorization.
    AUTH_SYS over mutually authenticated TLS is allowed; AUTH_SYS
@@ -82,14 +82,14 @@ They are not claims that the parent already specified these behaviors.
     authorization state follows decision 17. An error report cannot
     revive a revoked grant. Crash recovery preserves or clears the
     issuer's complete authorization and revocation scope.
-13. **NORMATIVE: shared v1 state.** RFC 8881 Section 12.5.2 gives
-    one layout stateid per client/file/layout type. The v1 binding
-    consequently shares mode and revocation across its principal
-    bindings. Incompatible principal requirements use another
-    access path after recalling the shared grant. Authorizing
-    another principal on a cached layout can require registration
-    before completing OPEN or ACCESS. Delegated access must also
-    be provisioned before it is enabled.
+13. **NORMATIVE: v1 state ownership.** RFC 8881 Section 12.5.2
+    gives one layout stateid per client/file/layout type. The
+    principal-isolation correction in decision 18 therefore permits
+    one active authorizing identity within that scope. The client's
+    per-identity I/O cache does not create additional generic layout
+    state. Competing acquisitions are serialized; another identity
+    uses independently authorized metadata-server I/O while the
+    grant remains live.
 14. **NORMATIVE: partial returns.** A partial LAYOUTRETURN does not
     shrink a DS entry with no ranges. Before relying on a returned
     range for conflicting access, the MDS revokes and drains the
@@ -123,6 +123,21 @@ They are not claims that the parent already specified these behaviors.
     coupling boolean does not advertise it. The error value follows
     the companion drafts' values through 10111; it is absent from
     the published RFC 7863 XDR and the current companion sources.
+18. **NORMATIVE: principal isolation (2026-12-23).** At the author's
+    request, prohibit reusing one user's cached layout, registered
+    stateid, or RPC credentials for another user's data I/O. Bind a
+    grant to one immutable principal and reject principal changes
+    in TRUST_STATEID. An RPCSEC_GSS LAYOUTGET authenticates the data
+    principal being authorized. AUTH_SYS acquisition records the
+    uid, primary gid, and supplementary-group context; the protocol
+    does not claim that its empty principal field proves those
+    values at the data server. Cache and data-I/O credential use are
+    isolated by authentication flavor and authorizing identity.
+    Background I/O and recovery retain that identity. Layout return,
+    error reporting, lease renewal, and callbacks retain their normal
+    client-owned authority. A second identity cannot receive the
+    active grant; replacement requires withdrawal and retirement.
+    No wire fields, error values, or operation numbers change.
 
 ## Review limits
 

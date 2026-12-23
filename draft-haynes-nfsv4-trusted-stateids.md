@@ -105,6 +105,13 @@ stateids and applies registered authorization to its data operations.
 
 # Definitions
 
+Authorizing identity:
+: The identity under which the metadata server authorizes a layout
+  grant. For RPCSEC_GSS, this is the authenticated principal. For
+  AUTH_SYS, this is the uid, primary gid, and supplementary-group
+  context of the authorizing request. It is distinct from the
+  NFSv4 client identity that owns the layout state.
+
 metadata server:
 : The pNFS server that authorizes layouts and issues control
   operations to the data servers.
@@ -133,7 +140,7 @@ Registered stateid:
 Trust entry:
 : The authorization associated with an issuer, a data server
   filehandle, and a registered stateid. It contains the target
-  client, client tag, I/O mode, expiry, and any principal bindings.
+  client, client tag, I/O mode, expiry, and one principal binding.
   An implementation can represent this information in any form that
   provides the specified behavior.
 
@@ -328,13 +335,13 @@ using it remains live. A consuming specification defines any
 additional tag allocation, carriage, and validation rules.
 
 Registration for an existing entry MUST retain the target client,
-client tag, and iomode. A request that changes one of those values
-MUST fail with NFS4ERR_INVAL. Reducing rights requires revocation
+client tag, iomode, and principal. A request that changes one of
+those values MUST fail with NFS4ERR_INVAL. Reducing rights requires revocation
 and a new registered stateid. Increasing rights requires either a
 new registered stateid or another mechanism specified by a consuming
 protocol. This specification provides the new-stateid path.
 
-## Principal Bindings {#sec-principals}
+## Principal Binding {#sec-principals}
 
 For RPCSEC_GSS data I/O, tsa_principal identifies the principal that
 the metadata server has authorized to use the grant. It is the
@@ -345,19 +352,19 @@ authenticated data RPC principal with an authorized principal binding
 for the entry before admitting I/O. It MUST return NFS4ERR_ACCESS on
 a mismatch.
 
-The principal is an authorization decision by the metadata server. It
-is not necessarily the machine principal that happened to send
-LAYOUTGET. A metadata server MUST NOT register a principal solely
-because that principal can authenticate to the control endpoint.
+The metadata server MUST independently authorize the named principal
+for the file and requested mode. Authentication to the control
+endpoint does not establish that authorization. The mapping from the
+layout request to its authorizing identity is specified in
+{{sec-flex-stateid}} for this document's binding.
 
-Repeated TRUST_STATEID requests with different nonempty principals
-add principal bindings to the same entry. Each binding has the expiry
-supplied in its request. A repeated request for the same principal
-renews that binding. All bindings share the entry's target client,
-tag, and iomode. REVOKE_STATEID removes all bindings. The metadata
-server MUST use distinct stateids when principals require different
-registered iomodes or independent revocation. The restrictions of the
-initial Flexible File binding are specified in {{sec-flex-stateid}}.
+Each registered stateid has one principal binding. Repeating
+TRUST_STATEID with the same principal renews that binding under
+{{sec-expiry}}. A different principal requires a distinct registered
+stateid and an independent authorization decision. An existing grant
+MUST NOT acquire another principal through renewal or recovery.
+The immutable-field checks in {{sec-registration}} apply to every
+TRUST_STATEID request.
 
 For AUTH_SYS data I/O, including AUTH_SYS over TLS, tsa_principal
 MUST be empty. Such an entry relies on the client-machine trust model
@@ -366,10 +373,8 @@ not provide a per-user authenticated principal binding. The data
 server MUST NOT accept an empty-principal binding as a substitute for
 a missing nonempty binding on RPCSEC_GSS I/O.
 
-The metadata server MUST NOT mix empty and nonempty principal
-bindings in one entry. A conflicting request MUST fail with
-NFS4ERR_INVAL. A change between those authentication models requires
-a fresh stateid.
+Changing between the empty AUTH_SYS binding and a nonempty
+RPCSEC_GSS binding requires a fresh registered stateid.
 
 ## Registration Before Layout Grant {#sec-layoutget}
 
@@ -541,9 +546,10 @@ layout.
 
 Implementing the flexible file v1 layout or NFSv4.2 does not by itself
 establish support for NFS4ERR_TRUST_REQUIRED. A deployment using this
-binding MUST ensure that its clients implement the recovery
-procedure in {{sec-flex-recovery}}. The existing coupling boolean
-does not advertise that client capability.
+binding MUST ensure that its clients implement identity-isolated
+grant use in {{sec-flex-stateid}} and the recovery procedure in
+{{sec-flex-recovery}}. The existing coupling boolean advertises
+neither client capability.
 
 The single ffds_stateid in ff_data_server4 applies to every
 corresponding ffds_fh_vers entry. The metadata server MUST NOT
@@ -590,26 +596,54 @@ affected layouts, revoke the old registered stateid, and issue a
 fresh layout stateid after the old layout state has been retired. The
 new stateid is distributed in a new layout.
 
-The metadata server assigns one layout stateid per client, file, and
-layout type, as specified in {{Section 12.5.2 of RFC8881}}.
-Consequently, this binding has one grant shared by that client's
-registered principals for the file. It cannot provide concurrent
-grants with different modes or independent principal revocation under
-separate layout stateids. If that distinction is required, the
-metadata server MUST recall and revoke the shared grant. It MUST use
-the metadata server I/O path or another specified authorization
-mechanism for access that the shared grant cannot represent.
+The client MUST request LAYOUTGET under the authorizing identity
+that will perform data I/O. For RPCSEC_GSS, the metadata server MUST
+authorize that authenticated principal and register the same
+principal in tsa_principal. A layout obtained under a machine
+principal does not authorize data I/O under a different user's
+principal. For AUTH_SYS, the metadata server MUST authorize the
+request's uid and group context and retain that context in its
+grant records. It MUST NOT change the authorizing identity of a
+live grant.
 
-A client can reuse a cached layout for another local user. Before
-enabling RPCSEC_GSS data access for another principal, the metadata
-server MUST install that principal's binding on every advertised data
-server. It can do so when it authorizes the principal's OPEN or
-ACCESS while a layout is outstanding. The metadata server MUST
-complete registration before completing the metadata operation that
-enables that access. This can add control traffic to an OPEN or
-ACCESS as well as to LAYOUTGET. A deployment that cannot identify and
-provision the required principals, including access enabled by
-delegations, MUST use another access path for that file.
+The client MUST associate each cached layout with its authentication
+flavor and authorizing identity. It MUST NOT reuse one identity's
+cached layout, registered stateid, or RPC credentials to perform
+another identity's data I/O. Successful OPEN or ACCESS for another
+identity does not transfer the first identity's layout authorization.
+The client MUST obtain independent authorization for that identity.
+
+The metadata server assigns one layout stateid per client, file, and
+layout type, as specified in {{Section 12.5.2 of RFC8881}}. This
+binding therefore permits one active authorizing identity in that
+scope. The client MUST retain layout-state ownership at that scope
+while isolating data-I/O use by authorizing identity. It MUST NOT
+treat another identity's acquisition as an independent layout-state
+lifecycle within the same scope. The metadata server MUST serialize
+competing acquisitions and their registration work so that only one
+authorizing identity receives the live grant.
+
+While the grant remains live, the metadata server MUST NOT
+issue its layout or add a principal binding for another identity.
+It MUST reject a conflicting LAYOUTGET, for example with
+NFS4ERR_LAYOUTTRYLATER. Independently authorized access for another
+identity can use I/O through the metadata server. Issuing a trusted
+grant for that identity requires return or withdrawal of the old
+grant, completion of any revocation barrier, and retirement of the
+old layout state. The replacement grant uses a fresh stateid.
+
+Background I/O, writeback, and data retries MUST retain the original
+grant's authorizing identity. If its credentials expire, the client
+MUST refresh credentials for that same identity or stop the affected
+data I/O and use the applicable recovery procedures. It MUST NOT
+substitute another identity's credentials. The same restriction
+applies to data access enabled by a delegation.
+
+Layout ownership and housekeeping follow the owning NFSv4 client's
+normal rules. LAYOUTRETURN, LAYOUTERROR, lease renewal, and callback
+responses use the authority and protection required by their base
+protocols. They do not require a live data-I/O credential for the
+grant's authorizing identity and do not authorize a change to it.
 
 ## Grant and Data I/O {#sec-flex-grant}
 
@@ -640,7 +674,8 @@ admitting one under this binding, the data server MUST verify:
 
 1. The filehandle selects the authorized issuer and file.
 2. The presented stateid selects a live, unrevoked trust entry.
-3. An applicable principal binding is unexpired.
+3. The grant is unexpired and the principal-binding checks in
+   {{sec-principals}} succeed.
 4. The operation is permitted by the registered iomode. READ
    is permitted by READ and RW entries; WRITE requires RW.
 5. The normal credential and file access checks required by
@@ -697,13 +732,20 @@ that report. It MUST verify that the reporting client holds the
 identified layout, that the device belongs to it, and that the
 client's lease and authorization remain valid. If those checks
 succeed and the existing grant remains recoverable, it MUST attempt
-to register the grant's required principal bindings on the reporting
+to restore the grant's original principal binding on the reporting
 device using TRUST_STATEID and its own grant records. It MUST
 coalesce concurrent reports for the same grant and device while
 restoration is pending. An error report MUST NOT
 restore a revoked grant or extend authorization beyond the client's
 current lease. When the checks fail, normal layout revocation and
 recovery apply.
+
+Restoration MUST retain the grant's original authorizing identity
+and mode. The metadata server MUST NOT derive a replacement data
+principal from the reporting RPC's credentials or add another
+principal because that user encountered the error. The client MUST
+perform restoration retries under the original identity as required
+by {{sec-flex-stateid}}.
 
 LAYOUTERROR retains the reply semantics in
 {{Section 15.6.3 of RFC7862}}. NFS4_OK acknowledges the report; it
@@ -777,6 +819,9 @@ A specification using these control operations MUST define:
   including any range restrictions.
 - Any use of tsa_client_id as a compact client identity on data
   operations, and the required match against the registered tag.
+- How the authenticated grant request establishes the authorizing
+  identity, how clients isolate cached grants by identity, and how
+  renewal and recovery preserve that identity.
 - Its response to expiry, revocation, data server failure, and
   metadata server failure.
 - Whether NFS4ERR_TRUST_REQUIRED is allowed for its data operations,
@@ -920,7 +965,7 @@ tsa_iomode:
   LAYOUTIOMODE4_ANY or another value with NFS4ERR_INVAL.
 
 tsa_expire:
-: The expiry of this principal binding, computed and checked as
+: The expiry of the grant, computed and checked as
   specified in {{sec-expiry}}. The data server MUST reject a
   tv_nseconds value outside the range zero through 999999999 with
   NFS4ERR_INVAL.
@@ -1006,7 +1051,7 @@ does not recognize the operation can return NFS4ERR_OP_ILLEGAL.
 The authenticated metadata server withdraws the grant identified by
 rsa_stateid on the current data server filehandle. The data server
 scopes the request to that issuer and matches the stateid's other
-field. It removes all principal bindings for the grant and completes
+field. It removes the grant's principal binding and completes
 the admission and I/O barrier in {{sec-revocation}} before returning
 NFS4_OK.
 
@@ -1141,6 +1186,17 @@ AUTH_SYS bindings retain their client-machine trust assumptions.
 TLS machine authentication alone does not establish the identity
 of every local user issuing RPCs through that machine.
 
+The per-identity cache and data-I/O requirements in
+{{sec-flex-stateid}} prevent a conforming client from using another
+user's grant. RPCSEC_GSS additionally binds the data RPC to the
+single registered principal at the data server. AUTH_SYS does not
+provide that authenticated per-user binding; it relies on correct
+client credential handling and the data server's uid/group and file
+access checks. The empty tsa_principal value does not convey a
+server-verifiable uid/group binding through these control operations.
+The control protocol retains AUTH_SYS's client-machine trust model.
+The RPCSEC_GSS case provides the authenticated principal binding.
+
 The target clientid4 groups grants for revocation. This binding does
 not independently authenticate the metadata server client incarnation
 on a data server data session. A GSS principal check identifies a
@@ -1181,8 +1237,8 @@ rights. Only a protected control operation restores authorization.
 
 ## Resource Limits and Availability
 
-Registrations consume data server resources. Principal bindings,
-retired stateid records, and outstanding revocation barriers add to
+Registrations consume data server resources. Retired stateid records
+and outstanding revocation barriers add to
 those resources. The data server MUST impose limits per issuer and
 target client. It MUST return an applicable resource error, such as
 NFS4ERR_RESOURCE, when it cannot accept a registration. It MUST NOT
