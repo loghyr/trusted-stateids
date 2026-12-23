@@ -232,3 +232,9 @@ draft repository, and no draft or Git branch was published.
     restoration. This resolves consolidated RFC2119-1. Implementations
     lacking retained lifetime history use that conservative recovery
     path rather than restoring uncertain old tokens.
+23. NORMATIVE: define the initial client data-operation set as
+    READ/WRITE plus COMMIT. Reject other data/allocation/access-state
+    operations with NOTSUPP until a Standards Track extension specifies
+    admission and recovery. Session/filehandle maintenance and
+    read-only attribute queries retain base rules. This resolves
+    consolidated RFC2119-2 without expanding the initial binding.

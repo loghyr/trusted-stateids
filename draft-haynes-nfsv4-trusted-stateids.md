@@ -789,11 +789,20 @@ the data server. It does not install authorization or permit a new
 WRITE after revocation. The LAYOUTCOMMIT responsibilities in
 {{Section 2.1 of RFC8435}} remain applicable.
 
-An implementation supporting additional data operations MUST define
-their authorization and recovery rules before enabling them for this
-binding. Operations with stateids cannot bypass the trust checks by
-selecting another stateid type. File changes that the client performs
-through the metadata server remain metadata server operations.
+This binding authorizes client READ and WRITE and permits COMMIT as
+specified above. A data server MUST reject other client operations
+that read or modify file data, inspect allocation, allocate storage,
+or acquire data-access state on these filehandles with NFS4ERR_NOTSUPP.
+This includes READ_PLUS, SEEK, ALLOCATE, DEALLOCATE, WRITE_SAME,
+CLONE, COPY, OPEN, and LOCK. A Standards Track extension can enable
+additional operations by specifying their trust-admission and
+recovery rules, including the errors allowed for each operation.
+
+Session and filehandle operations and read-only attribute queries
+retain their base protocol rules. Operations with stateids cannot
+bypass the trust checks by selecting another stateid type. File
+changes through the metadata server and its authenticated backend
+access remain metadata server operations.
 
 ## Recall, Return, and Authorization Failure {#sec-flex-recovery}
 
