@@ -225,3 +225,10 @@ draft repository, and no draft or Git branch was published.
     continuity requires fail-closed withdrawal of the old issuer
     scope before fresh registration. This resolves consolidated SEC-2
     without changing timestamps or adding a completion operation.
+22. NORMATIVE: make conservative expiry terminal for the registered
+    other value. Reject late renewal with BAD_STATEID and use fresh
+    values for new access. Preserve expiration history through reaping
+    and restart; uncertainty requires issuer-wide withdrawal before
+    restoration. This resolves consolidated RFC2119-1. Implementations
+    lacking retained lifetime history use that conservative recovery
+    path rather than restoring uncertain old tokens.

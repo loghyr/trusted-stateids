@@ -335,8 +335,8 @@ select a different set of rights. A consuming protocol's stateid
 sequencing rules continue to govern that protocol's own operations.
 
 The metadata server MUST choose other values that are unique among
-its live and retired registered authorizations. A revoked value MUST
-NOT be reused in the same issuer incarnation. The all-zero and
+its live and retired registered authorizations. A revoked or expired
+value MUST NOT be reused in the same issuer incarnation. The all-zero and
 all-one other values MUST NOT be allocated. Special stateids retain
 their base protocol meanings and MUST NOT select a trust entry.
 
@@ -476,6 +476,18 @@ server MUST retain the later expiry when an otherwise identical
 request carries an earlier expiry. It MUST reject a request that is
 already expired under the conservative comparison with NFS4ERR_INVAL.
 
+Expiry is terminal for a registered other value. After either
+deadline expires, the data server MUST reject subsequent registration
+of that value with NFS4ERR_BAD_STATEID, including a delayed renewal
+carrying a future expiry. The metadata server obtains fresh access
+using a new trusted stateid. Renewal must complete before expiry.
+
+The data server MUST retain the expiration history needed to enforce
+that rule when removing an entry. It can discard that history after
+an issuer-wide withdrawal satisfying {{sec-revocation}} excludes old
+registrations. Resource limits do not permit forgetting history while
+a delayed registration could reactivate the value.
+
 Renewal can be batched operationally by scheduling work for multiple
 entries. Each wire operation described here still names one file and
 one principal binding. No renewal message is sent by the pNFS client
@@ -551,14 +563,20 @@ NFS4ERR_BAD_STATEID, as in an unmarked context.
 
 Normal NFSv4 server-instance and session recovery in {{RFC8881}}
 applies. A data server can persist trust entries only if it also
-preserves their issuer, client, principal, expiry, and revocation
+preserves their issuer, client, principal, expiry, and retirement
 information and can validate their lifetime after restart. Otherwise
 it MUST discard them. Persistence does not extend an expiry.
 
 The metadata server can re-register still-valid grants after
-reconnecting. If there is uncertainty about revocation history, it
-MUST clear the affected issuer scope and create fresh registered
-stateids. A client whose grant was withdrawn obtains a new layout.
+reconnecting. Restoration using the same value requires sufficient
+retained lifetime and retirement information at the data server to
+establish that it has not expired or been revoked. A data server
+unable to validate that history MUST reject registration in the
+affected scope with NFS4ERR_BAD_STATEID until an issuer-wide
+BULK_REVOKE_STATEID completes. The metadata server MUST clear that
+scope and create fresh registered stateids. This includes uncertainty
+about expiration history, even when a delayed request carries a
+future deadline. A client whose grant was withdrawn obtains a new layout.
 A still-valid grant can instead be restored through the recovery
 procedure in {{sec-flex-recovery}} without returning the layout.
 
@@ -1110,7 +1128,8 @@ NFS4ERR_BADXDR:
 
 NFS4ERR_BAD_STATEID:
 : The stateid is special outside the exact probe, or identifies
-  authorization that was revoked and cannot be reactivated.
+  authorization that expired, was revoked, or cannot safely be
+  restored under {{sec-ds-recovery}}.
 
 NFS4ERR_DELAY:
 : The data server cannot complete the operation at this time. The
