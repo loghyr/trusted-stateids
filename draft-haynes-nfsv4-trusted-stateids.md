@@ -659,7 +659,7 @@ identity does not transfer the first identity's layout authorization.
 The client MUST obtain independent authorization for that identity.
 
 The metadata server assigns one layout stateid per client, file, and
-layout type, as specified in {{Section 12.5.2 of RFC8881}}. That
+layout type, as specified in {{Section 8.2.1 of RFC8881}}. That
 common control state does not limit the number of active trusted
 stateids. The metadata server and data servers MUST support
 concurrent independently authorized grants for different identities

@@ -84,7 +84,7 @@ They are not claims that the parent already specified these behaviors.
     authorization state follows decision 17. An error report cannot
     revive a revoked grant. Crash recovery preserves or clears the
     issuer's complete authorization and revocation scope.
-13. **NORMATIVE: v1 state ownership.** RFC 8881 Section 12.5.2
+13. **NORMATIVE: v1 state ownership.** RFC 8881 Section 8.2.1
     gives one layout stateid per client/file/layout type. That
     common state manages layout operations and coverage; independent
     per-identity data grants can coexist under it. Different data
