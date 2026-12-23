@@ -45,9 +45,9 @@ informative:
 
 --- abstract
 
-This document specifies a control protocol through which a pNFS
-metadata server registers and revokes client authorization at data
-servers. Three NFSv4.2 operations, TRUST_STATEID, REVOKE_STATEID,
+This document specifies a control protocol through which a Parallel
+NFS (pNFS) metadata server registers and revokes client authorization
+at data servers. Three NFSv4.2 operations, TRUST_STATEID, REVOKE_STATEID,
 and BULK_REVOKE_STATEID, manage authorization identified by stateids
 chosen by the metadata server. The protocol includes capability
 discovery, authenticated control sessions, renewal, and recovery.
@@ -65,8 +65,8 @@ NFSv4 Working Group and does not represent working group consensus.
 
 # Introduction
 
-The Flexible File layout type {{RFC8435}} supports loosely coupled
-and tightly coupled storage devices. Its loosely coupled model
+The flexible file v1 layout {{RFC8435}} for Parallel NFS (pNFS)
+supports loosely coupled and tightly coupled storage devices. Its loosely coupled model
 uses filehandles and synthetic credentials supplied in the layout.
 It does not require the metadata server to install per-client
 authorization state at a data server before issuing each layout.
@@ -105,41 +105,42 @@ stateids and applies registered authorization to its data operations.
 
 # Definitions
 
-Metadata server (MDS):
+metadata server:
 : The pNFS server that authorizes layouts and issues control
   operations to the data servers.
 
-Data server (DS):
+data server:
 : A storage device that accepts client I/O under authorization
-  registered by an MDS. A server performing an admission function
-  for a consuming layout can also act in this role.
+  registered by a metadata server. A server performing an admission
+  function for a consuming layout can also act in this role.
 
 Issuer:
-: The authenticated MDS authority responsible for an authorization.
-  The DS associates each control session with an issuer under its
-  local authorization policy.
+: The authenticated metadata server authority responsible for an
+  authorization. The data server associates each control session with
+  an issuer under its local authorization policy.
 
 Target client:
-: The pNFS client for which the MDS registers authorization. Its
-  clientid4 is in the issuing MDS's namespace. It is distinct from
-  the clientid4 assigned to the MDS on its DS control session.
+: The pNFS client for which the metadata server registers
+  authorization. Its clientid4 is in the issuing metadata server's
+  namespace. It is distinct from the clientid4 assigned to the
+  metadata server on its data server control session.
 
 Registered stateid:
-: An MDS-selected stateid4 used to identify authorization at a DS.
-  The binding in {{sec-flex-files}} uses a layout stateid for this
-  purpose. Stateids remain opaque to clients.
+: A metadata-server-selected stateid4 used to identify authorization
+  at a data server. The binding in {{sec-flex-files}} uses a layout
+  stateid for this purpose. Stateids remain opaque to clients.
 
 Trust entry:
-: The authorization associated with an issuer, a DS filehandle,
-  and a registered stateid. It contains the target client,
-  client tag, I/O mode, expiry, and any principal bindings.
-  An implementation can represent this information in any form
-  that provides the specified behavior.
+: The authorization associated with an issuer, a data server
+  filehandle, and a registered stateid. It contains the target
+  client, client tag, I/O mode, expiry, and any principal bindings.
+  An implementation can represent this information in any form that
+  provides the specified behavior.
 
 Client tag:
-: A 32-bit identifier assigned by the MDS to a target client. A
-  consuming specification can use this compact identifier in its
-  data operations. The Flexible File binding in this document
+: A 32-bit identifier assigned by the metadata server to a target
+  client. A consuming specification can use this compact identifier
+  in its data operations. The Flexible File binding in this document
   does not transmit a client tag on data I/O.
 
 # Relationship to Existing pNFS State Models {#sec-rfc-relationship}
@@ -168,11 +169,11 @@ devices. Those requirements are the relevant starting point for
 extending Flexible File authorization.
 
 This document updates Sections 2, 2.3, and 5.1 of {{RFC8435}} by
-defining an additional, explicitly specified authorization model.
-In this model, ffds_stateid carries an MDS layout stateid registered
-for data I/O by TRUST_STATEID. The DS validates that authorization
-as defined here. This document does not change the stateid rules
-for LAYOUT4_NFSV4_1_FILES.
+defining an additional, explicitly specified authorization model. In
+this model, ffds_stateid carries a metadata server layout stateid
+registered for data I/O by TRUST_STATEID. The data server validates
+that authorization as defined here. This document does not change the
+stateid rules for LAYOUT4_NFSV4_1_FILES.
 
 ## Authorization and Lock State
 
@@ -184,77 +185,80 @@ byte-range lock, associated open stateid, or delegation type.
 TRUST_STATEID therefore does not propagate the complete global
 locking state described in {{Section 2.3.2 of RFC8435}}. Existing
 implementations using another control protocol continue to use that
-protocol. A deployment requiring independent DS enforcement of
-those finer-grained relationships MUST provide the additional state
-through another mechanism.
+protocol. A deployment requiring independent data server enforcement
+of those finer-grained relationships MUST provide the additional
+state through another mechanism.
 
 For the binding specified here, clients MUST retain valid open
-authorization at the MDS and enforce share reservations locally,
-as they do for loosely coupled Flexible File I/O. The MDS MUST
-recall and revoke conflicting trusted layouts before completing a
-state change that cannot otherwise be enforced at the DS. An MDS
-that cannot provide those semantics MUST NOT use this binding for
-the affected file. The control operations alone do not provide
-mandatory byte-range lock enforcement.
+authorization at the metadata server and enforce share reservations
+locally, as they do for loosely coupled Flexible File I/O. The
+metadata server MUST recall and revoke conflicting trusted layouts
+before completing a state change that cannot otherwise be enforced at
+the data server. A metadata server that cannot provide those
+semantics MUST NOT use this binding for the affected file. The
+control operations alone do not provide mandatory byte-range lock
+enforcement.
 
 The generic pNFS rule in {{Section 12.5.1 of RFC8881}} also applies:
-an MDS MUST NOT grant layouts and mandatory byte-range locks
-simultaneously when the storage devices cannot enforce those
-locks. Before granting such a lock, the MDS MUST recall the
-layouts and complete the applicable revocation barriers. While
+a metadata server MUST NOT grant layouts and mandatory byte-range
+locks simultaneously when the storage devices cannot enforce those
+locks. Before granting such a lock, the metadata server MUST recall
+the layouts and complete the applicable revocation barriers. While
 such locks exist, it MUST decline layouts unless an additional
-mechanism provides the required DS enforcement.
+mechanism provides the required data server enforcement.
 
-The MDS remains responsible for layout recall and lease management.
-Registering authorization does not establish a client OPEN at the
-DS. The client does not send TRUST_STATEID or receive a DS-generated
-open stateid. The DS does retain authorization that the MDS has to
-renew or revoke.
+The metadata server remains responsible for layout recall and lease
+management. Registering authorization does not establish a client
+OPEN at the data server. The client does not send TRUST_STATEID or
+receive a data-server-generated open stateid. The data server does
+retain authorization that the metadata server has to renew or revoke.
 
 # Control Protocol {#sec-control}
 
 ## Control Sessions and Issuer Identity {#sec-control-session}
 
-The MDS sends control operations on an NFSv4.2 session established
-with the DS. The MDS MUST present EXCHGID4_FLAG_USE_PNFS_MDS in its
-EXCHANGE_ID arguments for that control identity. The DS MUST reject
-a control operation received on any other session with
-NFS4ERR_PERM.
+The metadata server sends control operations on an NFSv4.2 session
+established with the data server. The metadata server MUST present
+EXCHGID4_FLAG_USE_PNFS_MDS in its EXCHANGE_ID arguments for that
+control identity. The data server MUST reject a control operation
+received on any other session with NFS4ERR_PERM.
 
-The role flag is self-declared. The DS MUST additionally
-authenticate the control peer and authorize it as an MDS for the
-files affected by the request. The role flag alone does not grant
-that authority. A control connection MUST provide mutual
+The role flag is self-declared. The data server MUST additionally
+authenticate the control peer and authorize it as a metadata server
+for the files affected by the request. The role flag alone does not
+grant that authority. A control connection MUST provide mutual
 authentication and integrity protection using either:
 
-- RPCSEC_GSS {{RFC2203}}, with the integrity or privacy service and
-  an MDS principal authorized by DS policy; or
+- RPCSEC_GSS {{RFC2203}}, with the integrity or privacy service and a
+  metadata server principal authorized by data server policy; or
 - RPC-with-TLS {{RFC9289}}, with mutual certificate authentication
-  and an MDS certificate authorized by DS policy.
+  and a metadata server certificate authorized by data server policy.
 
 AUTH_SYS alone does not satisfy this requirement. AUTH_SYS RPC
 messages carried over an authorized, mutually authenticated TLS
 connection are permitted. Restricting network access to a control
 endpoint is an additional deployment measure.
 
-The DS MUST bind the control session to an issuer identity that
-remains meaningful across reconnection. The issuer identity and
+The data server MUST bind the control session to an issuer identity
+that remains meaningful across reconnection. The issuer identity and
 its authorization scope MUST come from authenticated deployment
 policy. Neither tsa_pnfs_clientid nor tsa_client_id selects the
 issuer. Session loss MUST NOT transfer issuer authority to a
 different authenticated peer.
 
-The DS filehandle used for client I/O MUST unambiguously identify
-the issuer context for that authorization. A DS can use distinct
-filehandle aliases for different issuers even when they refer to
-the same backing file. A DS MUST NOT admit an I/O by choosing an
-issuer based only on a matching stateid supplied by the caller.
+The data server filehandle used for client I/O MUST unambiguously
+identify the issuer context for that authorization. A data server can
+use distinct filehandle aliases for different issuers even when they
+refer to the same backing file. A data server MUST NOT admit an I/O
+by choosing an issuer based only on a matching stateid supplied by
+the caller.
 
 ## Capability Discovery {#sec-discovery}
 
-The MDS probes support after establishing an authorized control
-session. The probe uses PUTROOTFH followed by TRUST_STATEID with
-the anonymous stateid, zero client identifiers, READ iomode, a zero
+The metadata server probes support after establishing an authorized
+control session. The probe uses PUTROOTFH followed by TRUST_STATEID
+with the anonymous stateid, zero client identifiers, READ iomode, a
+zero
 expiry, and an empty principal:
 
 ~~~
@@ -267,56 +271,60 @@ SEQUENCE + PUTROOTFH + TRUST_STATEID(
     tsa_principal     = "")
 ~~~
 
-A DS implementing this protocol MUST recognize that exact probe
-and return NFS4ERR_INVAL without installing an entry. The exception
-for the root filehandle applies only to this probe. Authentication
-and control-session checks precede recognition of the probe.
+A data server implementing this protocol MUST recognize that exact
+probe and return NFS4ERR_INVAL without installing an entry. The
+exception for the root filehandle applies only to this probe.
+Authentication and control-session checks precede recognition of the
+probe.
 
-The MDS interprets NFS4ERR_INVAL for the exact probe as confirmation
-of support. NFS4ERR_NOTSUPP or NFS4ERR_OP_ILLEGAL indicates that this
-protocol is unavailable. Other errors are inconclusive. The MDS
-MUST NOT interpret an authentication failure or timeout as support.
+The metadata server interprets NFS4ERR_INVAL for the exact probe as
+confirmation of support. NFS4ERR_NOTSUPP or NFS4ERR_OP_ILLEGAL
+indicates that this protocol is unavailable. Other errors are
+inconclusive. The metadata server MUST NOT interpret an
+authentication failure or timeout as support.
 
 NFS4_OK for the probe indicates a nonconforming implementation. The
-MDS MUST NOT use that DS for this authorization model until the
-behavior is corrected. The MDS MUST NOT silently replace a required
-trusted-stateid policy with synthetic credentials.
+metadata server MUST NOT use that data server for this authorization
+model until the behavior is corrected. The metadata server MUST NOT
+silently replace a required trusted-stateid policy with synthetic
+credentials.
 
-Discovery is between the MDS and DS. The client learns the
-applicable coupling model through the consuming layout protocol.
-An existing proprietary control protocol is not excluded by a
-failure of this particular capability probe.
+Discovery is between the metadata server and data server. The client
+learns the applicable coupling model through the consuming layout
+protocol. An existing proprietary control protocol is not excluded by
+a failure of this particular capability probe.
 
 ## Registration and Identity {#sec-registration}
 
-A normal TRUST_STATEID applies to the current DS filehandle set by
-PUTFH. It MUST name an ordinary regular file (NF4REG), use a
-non-special stateid, and identify a nonzero target clientid4.
-The DS MUST scope the entry to the authenticated issuer and that
-issuer's DS filehandle context.
+A normal TRUST_STATEID applies to the current data server filehandle
+set by PUTFH. It MUST name an ordinary regular file (NF4REG), use a
+non-special stateid, and identify a nonzero target clientid4. The
+data server MUST scope the entry to the authenticated issuer and that
+issuer's data server filehandle context.
 
-The DS identifies a registered authorization by the stateid's
-12-byte other field within that scope. It MUST NOT interpret the
-seqid field as a separate authorization or use it to select a
-different set of rights. A consuming protocol's stateid sequencing
-rules continue to govern that protocol's own operations.
+The data server identifies a registered authorization by the
+stateid's 12-byte other field within that scope. It MUST NOT
+interpret the seqid field as a separate authorization or use it to
+select a different set of rights. A consuming protocol's stateid
+sequencing rules continue to govern that protocol's own operations.
 
-The MDS MUST choose other values that are unique among its live
-and retired registered authorizations. A revoked value MUST NOT
-be reused in the same issuer incarnation. The all-zero and all-one
-other values MUST NOT be allocated. Special stateids retain their
-base protocol meanings and MUST NOT select a trust entry.
+The metadata server MUST choose other values that are unique among
+its live and retired registered authorizations. A revoked value MUST
+NOT be reused in the same issuer incarnation. The all-zero and
+all-one other values MUST NOT be allocated. Special stateids retain
+their base protocol meanings and MUST NOT select a trust entry.
 
-A target clientid4 is interpreted in the issuer's namespace. The
-DS MUST NOT compare it directly with the clientid4 of a data-path
-session established independently at the DS. {{sec-principals}}
-specifies the identity checks available on data I/O.
+A target clientid4 is interpreted in the issuer's namespace. The data
+server MUST NOT compare it directly with the clientid4 of a data-path
+session established independently at the data server.
+{{sec-principals}} specifies the identity checks available on data
+I/O.
 
-The client tag is opaque to this protocol. The MDS MUST keep a
-nonzero tag bound to one target client while any authorization
-using it remains live. Zero indicates that this binding does not
-use a client tag on data I/O. A consuming specification defines
-any additional tag allocation, carriage, and validation rules.
+The client tag is opaque to this protocol. The metadata server MUST
+keep a nonzero tag bound to one target client while any authorization
+using it remains live. Zero indicates that this binding does not use
+a client tag on data I/O. A consuming specification defines any
+additional tag allocation, carriage, and validation rules.
 
 Registration for an existing entry MUST retain the target client,
 client tag, and iomode. A request that changes one of those values
@@ -327,128 +335,134 @@ protocol. This specification provides the new-stateid path.
 
 ## Principal Bindings {#sec-principals}
 
-For RPCSEC_GSS data I/O, tsa_principal identifies the principal
-that the MDS has authorized to use the grant. It is the Kerberos
-principal name displayed by the GSS mechanism {{RFC4121}}. The MDS
-and DS MUST use compatible principal naming and realm policy.
-The DS MUST compare the authenticated data RPC principal with an
-authorized principal binding for the entry before admitting I/O.
-It MUST return NFS4ERR_ACCESS on a mismatch.
+For RPCSEC_GSS data I/O, tsa_principal identifies the principal that
+the metadata server has authorized to use the grant. It is the
+Kerberos principal name displayed by the GSS mechanism {{RFC4121}}.
+The metadata server and data server MUST use compatible principal
+naming and realm policy. The data server MUST compare the
+authenticated data RPC principal with an authorized principal binding
+for the entry before admitting I/O. It MUST return NFS4ERR_ACCESS on
+a mismatch.
 
-The principal is an authorization decision by the MDS. It is not
-necessarily the machine principal that happened to send LAYOUTGET.
-An MDS MUST NOT register a principal solely because that principal
-can authenticate to the control endpoint.
+The principal is an authorization decision by the metadata server. It
+is not necessarily the machine principal that happened to send
+LAYOUTGET. A metadata server MUST NOT register a principal solely
+because that principal can authenticate to the control endpoint.
 
 Repeated TRUST_STATEID requests with different nonempty principals
-add principal bindings to the same entry. Each binding has the
-expiry supplied in its request. A repeated request for the same
-principal renews that binding. All bindings share the entry's
-target client, tag, and iomode. REVOKE_STATEID removes all bindings.
-The MDS MUST use distinct stateids when principals require
-different registered iomodes or independent revocation. The
-restrictions of the initial Flexible File binding are specified
-in {{sec-flex-stateid}}.
+add principal bindings to the same entry. Each binding has the expiry
+supplied in its request. A repeated request for the same principal
+renews that binding. All bindings share the entry's target client,
+tag, and iomode. REVOKE_STATEID removes all bindings. The metadata
+server MUST use distinct stateids when principals require different
+registered iomodes or independent revocation. The restrictions of the
+initial Flexible File binding are specified in {{sec-flex-stateid}}.
 
 For AUTH_SYS data I/O, including AUTH_SYS over TLS, tsa_principal
-MUST be empty. Such an entry relies on the client-machine trust
-model and the file access checks described in {{sec-flex-files}}.
-It does not provide a per-user authenticated principal binding.
-The DS MUST NOT accept an empty-principal binding as a substitute
-for a missing nonempty binding on RPCSEC_GSS I/O.
+MUST be empty. Such an entry relies on the client-machine trust model
+and the file access checks described in {{sec-flex-files}}. It does
+not provide a per-user authenticated principal binding. The data
+server MUST NOT accept an empty-principal binding as a substitute for
+a missing nonempty binding on RPCSEC_GSS I/O.
 
-The MDS MUST NOT mix empty and nonempty principal bindings in one
-entry. A conflicting request MUST fail with NFS4ERR_INVAL. A change
-between those authentication models requires a fresh stateid.
+The metadata server MUST NOT mix empty and nonempty principal
+bindings in one entry. A conflicting request MUST fail with
+NFS4ERR_INVAL. A change between those authentication models requires
+a fresh stateid.
 
 ## Grant Path and Cost {#sec-layoutget}
 
 Before returning a layout that relies on registered authorization,
-the MDS MUST install the required entries on every DS exposed by
-that layout. The MDS MUST wait for successful registration before
-making the corresponding grant available to the client.
+the metadata server MUST install the required entries on every data
+server exposed by that layout. The metadata server MUST wait for
+successful registration before making the corresponding grant
+available to the client.
 
-The MDS can send independent registrations in parallel. A failure
-or timeout still affects the grant path. The MDS MUST NOT return a
-layout whose advertised data access depends on a failed
-registration. The Flexible File binding specifies the permissible
-partial result in {{sec-flex-grant}}.
+The metadata server can send independent registrations in parallel. A
+failure or timeout still affects the grant path. The metadata server
+MUST NOT return a layout whose advertised data access depends on a
+failed registration. The Flexible File binding specifies the
+permissible partial result in {{sec-flex-grant}}.
 
-The DS returns only an operation status. The filehandle is already
-known, and the MDS chooses the stateid. There is no client-to-DS
-OPEN exchange for this purpose. There is nevertheless a DS
-authorization record and an acknowledgment on the layout grant
-path. Layout caching can amortize this cost across application
-opens; the registration lifetime follows the layout authorization.
+The data server returns only an operation status. The filehandle is
+already known, and the metadata server chooses the stateid. There is
+no client-to-data-server OPEN exchange for this purpose. There is
+nevertheless a data server authorization record and an acknowledgment
+on the layout grant path. Layout caching can amortize this cost
+across application opens; the registration lifetime follows the
+layout authorization.
 
 ## Expiry and Renewal {#sec-expiry}
 
 tsa_expire is an absolute expiry time expressed as nfstime4. The
-MDS MUST set it no later than the end of the target client's
-currently valid MDS lease. Issuing a layout or renewing a trust
-entry does not independently renew that client's lease.
+metadata server MUST set it no later than the end of the target
+client's currently valid metadata server lease. Issuing a layout or
+renewing a trust entry does not independently renew that client's
+lease.
 
 The deployment MUST maintain a known upper bound, delta, on the
-difference between MDS and DS clocks. A DS MUST stop admitting I/O
-under a binding when its local time plus delta reaches the
-binding's expiry. This conservative comparison can expire access
-early; it prevents clock skew from extending access beyond the
-MDS's lease deadline. NTP {{RFC5905}} is one possible operational
-tool for maintaining the bound.
+difference between metadata server and data server clocks. A data
+server MUST stop admitting I/O under a binding when its local time
+plus delta reaches the binding's expiry. This conservative comparison
+can expire access early; it prevents clock skew from extending access
+beyond the metadata server's lease deadline. NTP {{RFC5905}} is one
+possible operational tool for maintaining the bound.
 
-If the bound cannot be maintained, the DS MUST stop admitting
-trusted-stateid I/O and the MDS MUST stop issuing affected grants.
-Client I/O can continue through the MDS if that path is available.
-An implementation MUST NOT extend a grant based on an unbounded
-clock assumption.
+If the bound cannot be maintained, the data server MUST stop
+admitting trusted-stateid I/O and the metadata server MUST stop
+issuing affected grants. Client I/O can continue through the metadata
+server if that path is available. An implementation MUST NOT extend a
+grant based on an unbounded clock assumption.
 
-The MDS MUST renew required bindings before their conservative DS
-expiry while the client's lease and layout remain valid. Renewal
-uses TRUST_STATEID with the same stateid, client identities, mode,
-and principal, and a later expiry. The DS MUST retain the later
-expiry when an otherwise identical request carries an earlier
-expiry. It MUST reject a request that is already expired under
-the conservative comparison with NFS4ERR_INVAL.
+The metadata server MUST renew required bindings before their
+conservative data server expiry while the client's lease and layout
+remain valid. Renewal uses TRUST_STATEID with the same stateid,
+client identities, mode, and principal, and a later expiry. The data
+server MUST retain the later expiry when an otherwise identical
+request carries an earlier expiry. It MUST reject a request that is
+already expired under the conservative comparison with NFS4ERR_INVAL.
 
-Renewal can be batched operationally by scheduling work for
-multiple entries. Each wire operation described here still names
-one file and one principal binding. No renewal message is sent by
-the pNFS client to the DS for these entries.
+Renewal can be batched operationally by scheduling work for multiple
+entries. Each wire operation described here still names one file and
+one principal binding. No renewal message is sent by the pNFS client
+to the data server for these entries.
 
 ## Revocation and Ordering {#sec-revocation}
 
-The MDS uses REVOKE_STATEID to withdraw one registered grant and
-BULK_REVOKE_STATEID to withdraw grants for a target client or for
-all of its clients at a DS. Graceful recall remains the first
-step when the MDS expects the client to return a layout.
+The metadata server uses REVOKE_STATEID to withdraw one registered
+grant and BULK_REVOKE_STATEID to withdraw grants for a target client
+or for all of its clients at a data server. Graceful recall remains
+the first step when the metadata server expects the client to return
+a layout.
 
-The MDS MUST revoke outstanding authorization before treating an
-unresponsive client as fenced for a conflicting state change.
-A successful revocation response is the completion barrier. A DS
-MUST prevent new I/O admissions using the affected entries and
-finish or terminate I/O already admitted under them before
-returning success. A DS unable to complete that barrier MUST
-return NFS4ERR_DELAY or another applicable error.
+The metadata server MUST revoke outstanding authorization before
+treating an unresponsive client as fenced for a conflicting state
+change. A successful revocation response is the completion barrier. A
+data server MUST prevent new I/O admissions using the affected
+entries and finish or terminate I/O already admitted under them
+before returning success. A data server unable to complete that
+barrier MUST return NFS4ERR_DELAY or another applicable error.
 
-A timeout does not establish that revocation completed. The MDS
-MUST wait for conservative grant expiry, use another effective
-fencing mechanism, or postpone the conflicting action. Expiry
-also requires admitted I/O to finish or terminate before the MDS
-can rely on it as a write-quiescence barrier. The deployment MUST
-bound that drain time or obtain an explicit DS acknowledgment.
+A timeout does not establish that revocation completed. The metadata
+server MUST wait for conservative grant expiry, use another effective
+fencing mechanism, or postpone the conflicting action. Expiry also
+requires admitted I/O to finish or terminate before the metadata
+server can rely on it as a write-quiescence barrier. The deployment
+MUST bound that drain time or obtain an explicit data server
+acknowledgment.
 
-The MDS MUST order registration, renewal, and revocation of a
-grant so that an older registration cannot execute after its
-revocation. It MUST complete outstanding registrations in the
-scope of a bulk revoke before issuing that revoke. It MUST NOT
-retry a withdrawn registration on a replacement session. NFSv4
-session replay protection applies to retries on the same session.
+The metadata server MUST order registration, renewal, and revocation
+of a grant so that an older registration cannot execute after its
+revocation. It MUST complete outstanding registrations in the scope
+of a bulk revoke before issuing that revoke. It MUST NOT retry a
+withdrawn registration on a replacement session. NFSv4 session replay
+protection applies to retries on the same session.
 
-The DS MUST retain enough revocation information to prevent a
-revoked stateid from being reactivated by an otherwise valid
+The data server MUST retain enough revocation information to prevent
+a revoked stateid from being reactivated by an otherwise valid
 delayed registration before its last possible expiry. Such a
-registration MUST fail with NFS4ERR_BAD_STATEID. Fresh access
-after revocation uses a fresh other value.
+registration MUST fail with NFS4ERR_BAD_STATEID. Fresh access after
+revocation uses a fresh other value.
 
 Removing a trust entry does not specify what happens to data
 locks, reservations, repair state, or other resources belonging
@@ -457,60 +471,65 @@ consequences and their ordering with the revocation barrier.
 
 ## Data Server Recovery {#sec-ds-recovery}
 
-A DS that loses its authorization state MUST reject affected
-stateids with NFS4ERR_BAD_STATEID until the MDS registers new
-authorization. It MUST NOT reconstruct authorization from an I/O
+A data server that loses its authorization state MUST reject affected
+stateids with NFS4ERR_BAD_STATEID until the metadata server registers
+new authorization. It MUST NOT reconstruct authorization from an I/O
 request, a filehandle alone, or a cached successful reply.
 
 Normal NFSv4 server-instance and session recovery in {{RFC8881}}
-applies. A DS can persist trust entries only if it also preserves
-their issuer, client, principal, expiry, and revocation information
-and can validate their lifetime after restart. Otherwise it MUST
-discard them. Persistence does not extend an expiry.
+applies. A data server can persist trust entries only if it also
+preserves their issuer, client, principal, expiry, and revocation
+information and can validate their lifetime after restart. Otherwise
+it MUST discard them. Persistence does not extend an expiry.
 
-The MDS can re-register still-valid grants after reconnecting.
-If there is uncertainty about revocation history, it MUST clear
-the affected issuer scope and create fresh registered stateids.
-An old stateid remains invalid while the client reacquires a layout.
+The metadata server can re-register still-valid grants after
+reconnecting. If there is uncertainty about revocation history, it
+MUST clear the affected issuer scope and create fresh registered
+stateids. An old stateid remains invalid while the client reacquires
+a layout.
 
 ## Metadata Server Recovery {#sec-mds-recovery}
 
-After an MDS restart, surviving DS entries can outlive the MDS's
-local records. Before issuing conflicting new authorization, the
-MDS MUST either recover complete grant and revocation information,
-clear its prior entries using BULK_REVOKE_STATEID, or establish
-that their conservative expiry and drain barriers have passed.
+After a metadata server restart, surviving data server entries can
+outlive the metadata server's local records. Before issuing
+conflicting new authorization, the metadata server MUST either
+recover complete grant and revocation information, clear its prior
+entries using BULK_REVOKE_STATEID, or establish that their
+conservative expiry and drain barriers have passed.
 
-The DS's issuer policy MUST allow an authorized replacement MDS
-to clear the previous incarnation's entries when recovery uses
-that method. An MDS MUST NOT assume that merely establishing a new
-control clientid4 clears entries owned by its prior incarnation.
+The data server's issuer policy MUST allow an authorized replacement
+metadata server to clear the previous incarnation's entries when
+recovery uses that method. A metadata server MUST NOT assume that
+merely establishing a new control clientid4 clears entries owned by
+its prior incarnation.
 
-NFSv4 client reclaim and grace-period rules continue to apply at
-the MDS. Reclaim of client state does not authorize DS access
-until the required trust entries have been installed. The MDS
-MUST NOT blindly renew records whose associated client state was
-not recovered or whose authorization was withdrawn.
+NFSv4 client reclaim and grace-period rules continue to apply at the
+metadata server. Reclaim of client state does not authorize data
+server access until the required trust entries have been installed.
+The metadata server MUST NOT blindly renew records whose associated
+client state was not recovered or whose authorization was withdrawn.
 
 # Binding to the Flexible File Layout {#sec-flex-files}
 
 ## Device Information and Compatibility {#sec-flex-device}
 
 This binding uses the device and layout structures of {{RFC8435}}.
-The MDS MUST advertise a trusted-stateid DS with ffdv_version equal
-to 4, ffdv_minorversion equal to 2, and ffdv_tightly_coupled equal
-to TRUE. It MUST confirm support as specified in {{sec-discovery}}
-before issuing a layout that relies on this binding.
+The metadata server MUST advertise a trusted-stateid data server with
+ffdv_version equal to 4, ffdv_minorversion equal to 2, and
+ffdv_tightly_coupled equal to TRUE. It MUST confirm support as
+specified in {{sec-discovery}} before issuing a layout that relies on
+this binding.
 
-The boolean reports the applicable coupling model to the client.
-It does not distinguish this control protocol from another tightly
-coupled implementation. The MDS chooses the control mechanism,
-and the client presents the stateid supplied in the layout.
+The boolean reports the applicable coupling model to the client. It
+does not distinguish this control protocol from another tightly
+coupled implementation. The metadata server chooses the control
+mechanism, and the client presents the stateid supplied in the
+layout.
 
 The single ffds_stateid in ff_data_server4 applies to every
-corresponding ffds_fh_vers entry. The MDS MUST NOT combine a
-loosely coupled choice requiring the anonymous stateid and a
-trusted-stateid choice requiring a registered stateid under the
+corresponding ffds_fh_vers entry. The metadata server MUST NOT
+combine a loosely coupled choice requiring the anonymous stateid and
+a trusted-stateid choice requiring a registered stateid under the
 same ff_data_server4. It MUST use separate device IDs and layout
 entries when those choices require different stateids.
 
@@ -522,59 +541,61 @@ synthetic credentials without an explicit policy decision.
 
 ## Stateid and Authorization Scope {#sec-flex-stateid}
 
-The MDS MUST register the layout stateid returned by LAYOUTGET and
-place that stateid in ffds_stateid for each trusted DS. The client
-MUST use ffds_stateid for READ and WRITE against the corresponding
-DS filehandle. It MUST NOT substitute its MDS open, lock, or
-delegation stateid for that value.
+The metadata server MUST register the layout stateid returned by
+LAYOUTGET and place that stateid in ffds_stateid for each trusted
+data server. The client MUST use ffds_stateid for READ and WRITE
+against the corresponding data server filehandle. It MUST NOT
+substitute its metadata server open, lock, or delegation stateid for
+that value.
 
-The initial binding specified here supports whole-file layouts.
-The MDS MUST issue grants covering offset zero through
+The initial binding specified here supports whole-file layouts. The
+metadata server MUST issue grants covering offset zero through
 NFS4_UINT64_MAX, using one effective authorization mode for the
 client and file. The three control operations carry no byte-range
-authorization, so a partial layout alone cannot limit DS admission
-to a smaller range. A consuming extension can define range-limited
-authorization separately.
+authorization, so a partial layout alone cannot limit data server
+admission to a smaller range. A consuming extension can define
+range-limited authorization separately.
 
-Layout stateid sequencing on the MDS remains governed by
-{{Section 12.5.3 of RFC8881}}. A DS recognizes the registered
-authorization by its other field, as specified in
-{{sec-registration}}. It MUST accept either the seqid supplied
-in ffds_stateid or zero with the same registered other value.
-Neither representation bypasses expiry, revocation, or principal
-checks. Updating a layout sequence number does not create new
-authorization rights.
+Layout stateid sequencing on the metadata server remains governed by
+{{Section 12.5.3 of RFC8881}}. A data server recognizes the
+registered authorization by its other field, as specified in
+{{sec-registration}}. It MUST accept either the seqid supplied in
+ffds_stateid or zero with the same registered other value. Neither
+representation bypasses expiry, revocation, or principal checks.
+Updating a layout sequence number does not create new authorization
+rights.
 
-An MDS MUST NOT narrow a live grant in place. To change from
-read/write to read-only authorization, it MUST recall the affected
-layouts, revoke the old registered stateid, and issue a fresh
-layout stateid after the old layout state has been retired.
-The new stateid is distributed in a new layout.
+A metadata server MUST NOT narrow a live grant in place. To change
+from read/write to read-only authorization, it MUST recall the
+affected layouts, revoke the old registered stateid, and issue a
+fresh layout stateid after the old layout state has been retired. The
+new stateid is distributed in a new layout.
 
-The MDS assigns one layout stateid per client, file, and layout
-type, as specified in {{Section 12.5.2 of RFC8881}}. Consequently,
-this binding has one grant shared by that client's registered
-principals for the file. It cannot provide concurrent grants with
-different modes or independent principal revocation under separate
-layout stateids. If that distinction is required, the MDS MUST
-recall and revoke the shared grant. It MUST use the MDS I/O path
-or another specified authorization mechanism for access that the
-shared grant cannot represent.
+The metadata server assigns one layout stateid per client, file, and
+layout type, as specified in {{Section 12.5.2 of RFC8881}}.
+Consequently, this binding has one grant shared by that client's
+registered principals for the file. It cannot provide concurrent
+grants with different modes or independent principal revocation under
+separate layout stateids. If that distinction is required, the
+metadata server MUST recall and revoke the shared grant. It MUST use
+the metadata server I/O path or another specified authorization
+mechanism for access that the shared grant cannot represent.
 
 A client can reuse a cached layout for another local user. Before
-enabling RPCSEC_GSS data access for another principal, the MDS
-MUST install that principal's binding on every advertised DS.
-It can do so when it authorizes the principal's OPEN or ACCESS
-while a layout is outstanding. The MDS MUST complete registration
-before completing the metadata operation that enables that access.
-This can add control traffic to an OPEN or ACCESS as well as to
-LAYOUTGET. A deployment that cannot identify and provision the
-required principals, including access enabled by delegations,
-MUST use another access path for that file.
+enabling RPCSEC_GSS data access for another principal, the metadata
+server MUST install that principal's binding on every advertised data
+server. It can do so when it authorizes the principal's OPEN or
+ACCESS while a layout is outstanding. The metadata server MUST
+complete registration before completing the metadata operation that
+enables that access. This can add control traffic to an OPEN or
+ACCESS as well as to LAYOUTGET. A deployment that cannot identify and
+provision the required principals, including access enabled by
+delegations, MUST use another access path for that file.
 
 ## Grant and Data I/O {#sec-flex-grant}
 
-For each DS in a proposed layout, the MDS sends a compound of
+For each data server in a proposed layout, the metadata server sends
+a compound of
 the following form:
 
 ~~~
@@ -587,16 +608,16 @@ SEQUENCE + PUTFH(ds_filehandle) + TRUST_STATEID(
     tsa_principal     = authorized_principal_or_empty)
 ~~~
 
-The MDS MUST obtain successful registrations for every stripe
-member of every mirror it returns. If a complete mirror fails
-registration, the MDS MAY omit that mirror if the remaining
-complete mirrors satisfy its durability policy. It MUST NOT omit
-stripe members in a way that changes the file's stripe mapping.
+The metadata server MUST obtain successful registrations for every
+stripe member of every mirror it returns. If a complete mirror fails
+registration, the metadata server MAY omit that mirror if the
+remaining complete mirrors satisfy its durability policy. It MUST NOT
+omit stripe members in a way that changes the file's stripe mapping.
 If no permissible layout remains, it MUST return
 NFS4ERR_LAYOUTTRYLATER and withdraw any unused registrations.
 
 Clients send ordinary NFSv4 READ and WRITE operations. Before
-admitting one under this binding, the DS MUST verify:
+admitting one under this binding, the data server MUST verify:
 
 1. The filehandle selects the authorized issuer and file.
 2. The presented stateid selects a live, unrevoked trust entry.
@@ -606,10 +627,10 @@ admitting one under this binding, the DS MUST verify:
 5. The normal credential and file access checks required by
    {{Section 2.2 of RFC8435}} succeed.
 
-The DS MUST return NFS4ERR_BAD_STATEID for missing, expired, or
-revoked authorization. It MUST return NFS4ERR_ACCESS for a failed
-principal binding or an operation outside the registered mode.
-Other file and credential errors retain their normal meanings.
+The data server MUST return NFS4ERR_BAD_STATEID for missing, expired,
+or revoked authorization. It MUST return NFS4ERR_ACCESS for a failed
+principal binding or an operation outside the registered mode. Other
+file and credential errors retain their normal meanings.
 
 The tightly coupled file ownership, mode, and ACL requirements of
 {{Section 2.2 of RFC8435}} remain applicable. A trusted stateid
@@ -618,65 +639,69 @@ synthetic ffds_user and ffds_group values for these devices, as
 specified for tight coupling in {{Section 5.1 of RFC8435}}.
 
 COMMIT has no stateid argument. It retains its normal filehandle,
-credential, and durability semantics for writes already accepted
-by the DS. It does not install authorization or permit a new
+credential, and durability semantics for writes already accepted by
+the data server. It does not install authorization or permit a new
 WRITE after revocation. The LAYOUTCOMMIT responsibilities in
 {{Section 2.1 of RFC8435}} remain applicable.
 
-An implementation supporting additional data operations MUST
-define their authorization and recovery rules before enabling
-them for this binding. Operations with stateids cannot bypass
-the trust checks by selecting another stateid type. File changes
-that the client performs through the MDS remain MDS operations.
+An implementation supporting additional data operations MUST define
+their authorization and recovery rules before enabling them for this
+binding. Operations with stateids cannot bypass the trust checks by
+selecting another stateid type. File changes that the client performs
+through the metadata server remain metadata server operations.
 
 ## Recall, Return, and Authorization Failure {#sec-flex-recovery}
 
-The MDS recalls layouts using the existing callbacks. When a
-client returns all layouts for a registered grant, the MDS MUST
-withdraw that grant or allow it to expire before reusing the
-authorization scope for conflicting access. A lease expiry or
-unanswered recall requires the barrier in {{sec-revocation}}.
+The metadata server recalls layouts using the existing callbacks.
+When a client returns all layouts for a registered grant, the
+metadata server MUST withdraw that grant or allow it to expire before
+reusing the authorization scope for conflicting access. A lease
+expiry or unanswered recall requires the barrier in
+{{sec-revocation}}.
 
-A DS authorization failure does not tell the client whether the
-grant expired, was revoked, or was lost in a DS failure. The client
-MUST stop using the affected authorization and report the error
-using the Flexible File error-reporting procedures in
+A data server authorization failure does not tell the client whether
+the grant expired, was revoked, or was lost in a data server failure.
+The client MUST stop using the affected authorization and report the
+error using the Flexible File error-reporting procedures in
 {{Section 7 of RFC8435}}. It MUST return the affected layout and
-obtain a new layout before resuming DS I/O under this binding.
-It can use the MDS I/O path where that path is permitted.
+obtain a new layout before resuming data server I/O under this
+binding. It can use the metadata server I/O path where that path is
+permitted.
 
-The MDS determines whether to renew an unrevoked entry, repair
-the device mapping, or issue fresh authorization. An error report
-alone MUST NOT cause the MDS to restore a revoked grant. The MDS
-MUST check the target client's current lease and authorization
-before registering replacement access.
+The metadata server determines whether to renew an unrevoked entry,
+repair the device mapping, or issue fresh authorization. An error
+report alone MUST NOT cause the metadata server to restore a revoked
+grant. The metadata server MUST check the target client's current
+lease and authorization before registering replacement access.
 
 A client can return part of a whole-file layout using the normal
 LAYOUTRETURN procedures. Such a return does not reduce the rights
-stored in the range-free DS entry. The MDS MUST NOT rely on a
-partial return or recall as a DS authorization reduction. Before
-granting conflicting access to a returned range, it MUST revoke
-and drain the entire grant and recall any surviving layouts that
-refer to it. Fresh trusted access requires a new whole-file grant
-after the old layout state is retired. Returning a range without
-a conflicting authorization change can leave the remaining grant
-live, subject to the client obligations in {{sec-rfc-relationship}}.
+stored in the range-free data server entry. The metadata server MUST
+NOT rely on a partial return or recall as a data server authorization
+reduction. Before granting conflicting access to a returned range, it
+MUST revoke and drain the entire grant and recall any surviving
+layouts that refer to it. Fresh trusted access requires a new
+whole-file grant after the old layout state is retired. Returning a
+range without a conflicting authorization change can leave the
+remaining grant live, subject to the client obligations in
+{{sec-rfc-relationship}}.
 
 # Bindings Defined by Other Specifications {#sec-other-bindings}
 
 A specification using these control operations MUST define:
 
-- How its layout or another authenticated protocol distributes
-  DS filehandles and registered stateids to clients.
+- How its layout or another authenticated protocol distributes data
+  server filehandles and registered stateids to clients.
 - The stateid type, identity scope, sequence handling, and
   authorization lifetime used by its data protocol.
 - The operations and I/O modes covered by the registered grant,
   including any range restrictions.
 - Any use of tsa_client_id as a compact client identity on data
   operations, and the required match against the registered tag.
-- Its response to expiry, revocation, DS failure, and MDS failure.
-- The handling of locks and other resources when authorization
-  is withdrawn.
+- Its response to expiry, revocation, data server failure, and
+  metadata server failure.
+- The handling of locks and other resources when authorization is
+  withdrawn.
 - The client and server capability checks needed to select that
   binding without exposing an incompatible client to new semantics.
 
@@ -762,21 +787,21 @@ case OP_BULK_REVOKE_STATEID:
 
 ### DESCRIPTION
 
-The authenticated MDS registers or renews authorization on the
-current DS filehandle. The DS applies the control-session checks
-in {{sec-control-session}} before processing the request. Normal
-registration follows {{sec-registration}}; the exact capability
-probe follows {{sec-discovery}}.
+The authenticated metadata server registers or renews authorization
+on the current data server filehandle. The data server applies the
+control-session checks in {{sec-control-session}} before processing
+the request. Normal registration follows {{sec-registration}}; the
+exact capability probe follows {{sec-discovery}}.
 
 tsa_stateid:
-: The MDS-selected stateid for the grant. Its other field names
-  the authorization. Special stateids are invalid except for the
-  deliberately rejected capability probe.
+: The metadata-server-selected stateid for the grant. Its other field
+  names the authorization. Special stateids are invalid except for
+  the deliberately rejected capability probe.
 
 tsa_pnfs_clientid:
-: The target client's nonzero clientid4 at the issuing MDS. The
-  DS records it for issuer-scoped bulk revocation. It is zero
-  only in the capability probe.
+: The target client's nonzero clientid4 at the issuing metadata
+  server. The data server records it for issuer-scoped bulk
+  revocation. It is zero only in the capability probe.
 
 tsa_client_id:
 : The opaque client tag defined in {{sec-registration}}. It is
@@ -784,13 +809,13 @@ tsa_client_id:
   A consuming specification can define a nonzero tag binding.
 
 tsa_iomode:
-: LAYOUTIOMODE4_READ or LAYOUTIOMODE4_RW. The DS MUST reject
+: LAYOUTIOMODE4_READ or LAYOUTIOMODE4_RW. The data server MUST reject
   LAYOUTIOMODE4_ANY or another value with NFS4ERR_INVAL.
 
 tsa_expire:
 : The expiry of this principal binding, computed and checked as
-  specified in {{sec-expiry}}. The DS MUST reject a tv_nseconds
-  value outside the range zero through 999999999 with
+  specified in {{sec-expiry}}. The data server MUST reject a
+  tv_nseconds value outside the range zero through 999999999 with
   NFS4ERR_INVAL.
 
 tsa_principal:
@@ -799,14 +824,14 @@ tsa_principal:
   request naming an unsupported principal mechanism or naming
   syntax MUST fail with NFS4ERR_INVAL.
 
-The operation returns only a status. Successful registration
-returns NFS4_OK. It does not create a DS-generated stateid, open
+The operation returns only a status. Successful registration returns
+NFS4_OK. It does not create a data-server-generated stateid, open
 state, or delegation. Repeating the same successful request is
 idempotent while the authorization remains live. Expiry and
 revocation take precedence over replaying its authorization effect.
 
-The DS MUST return NFS4ERR_ISDIR for a directory other than the
-probe root, NFS4ERR_SYMLINK for a symbolic link, and
+The data server MUST return NFS4ERR_ISDIR for a directory other than
+the probe root, NFS4ERR_SYMLINK for a symbolic link, and
 NFS4ERR_WRONG_TYPE for another object that is not NF4REG. An
 implementation MUST NOT restrict this operation to a file format
 defined by a consuming extension.
@@ -827,8 +852,8 @@ NFS4ERR_BAD_STATEID:
   authorization that was revoked and cannot be reactivated.
 
 NFS4ERR_DELAY:
-: The DS cannot complete the operation at this time. The MDS can
-  retry while the grant remains authorized.
+: The data server cannot complete the operation at this time. The
+  metadata server can retry while the grant remains authorized.
 
 NFS4ERR_INVAL:
 : The exact probe was recognized, or a normal request has invalid
@@ -838,7 +863,8 @@ NFS4ERR_NOTSUPP:
 : The operation is recognized but this protocol is unsupported.
 
 NFS4ERR_PERM:
-: The request was not received on an authorized MDS control session.
+: The request was not received on an authorized metadata server
+  control session.
 
 Applicable filehandle, object-type, resource, session, and security
 errors from the base protocol can also be returned. A server that
@@ -870,22 +896,22 @@ does not recognize the operation can return NFS4ERR_OP_ILLEGAL.
 
 ### DESCRIPTION
 
-The authenticated MDS withdraws the grant identified by
-rsa_stateid on the current DS filehandle. The DS scopes the
-request to that issuer and matches the stateid's other field.
-It removes all principal bindings for the grant and completes
-the admission and I/O barrier in {{sec-revocation}} before
-returning NFS4_OK.
+The authenticated metadata server withdraws the grant identified by
+rsa_stateid on the current data server filehandle. The data server
+scopes the request to that issuer and matches the stateid's other
+field. It removes all principal bindings for the grant and completes
+the admission and I/O barrier in {{sec-revocation}} before returning
+NFS4_OK.
 
 rsa_stateid:
 : The registered stateid to revoke. The seqid does not select a
   different authorization. Special stateids MUST be rejected
   with NFS4ERR_INVAL.
 
-The operation is idempotent. An absent entry returns NFS4_OK,
-subject to completing any outstanding I/O and maintaining the
-revocation ordering required by {{sec-revocation}}. A DS MUST
-NOT affect an entry belonging to another issuer.
+The operation is idempotent. An absent entry returns NFS4_OK, subject
+to completing any outstanding I/O and maintaining the revocation
+ordering required by {{sec-revocation}}. A data server MUST NOT
+affect an entry belonging to another issuer.
 
 ### RESPONSE CODES
 
@@ -908,7 +934,8 @@ NFS4ERR_NOTSUPP:
 : The operation is recognized but unsupported.
 
 NFS4ERR_PERM:
-: The request was not received on an authorized MDS control session.
+: The request was not received on an authorized metadata server
+  control session.
 
 Applicable filehandle, object-type, resource, session, and security
 errors from the base protocol can also be returned.
@@ -938,25 +965,27 @@ errors from the base protocol can also be returned.
 
 ### DESCRIPTION
 
-The authenticated MDS withdraws all of its grants for one target
-client at this DS, across filehandles. This operation does not
-use the current filehandle and does not require PUTFH.
+The authenticated metadata server withdraws all of its grants for one
+target client at this data server, across filehandles. This operation
+does not use the current filehandle and does not require PUTFH.
 
 brsa_clientid:
-: The target clientid4 in the issuer's namespace. Zero selects
-  every target client of the calling issuer. It does not select
-  another issuer's entries or the MDS's DS control clientid4.
+: The target clientid4 in the issuer's namespace. Zero selects every
+  target client of the calling issuer. It does not select another
+  issuer's entries or the metadata server's data server control
+  clientid4.
 
-The DS MUST match both the authenticated issuer and the requested
-target scope. It MUST complete the barrier in {{sec-revocation}}
-for every affected entry before returning NFS4_OK. Other issuers'
-entries remain unchanged. An authorized replacement MDS uses the
-issuer recovery policy described in {{sec-mds-recovery}}.
+The data server MUST match both the authenticated issuer and the
+requested target scope. It MUST complete the barrier in
+{{sec-revocation}} for every affected entry before returning NFS4_OK.
+Other issuers' entries remain unchanged. An authorized replacement
+metadata server uses the issuer recovery policy described in
+{{sec-mds-recovery}}.
 
 The operation is idempotent. An empty target scope returns NFS4_OK
-after the required ordering and drain barriers are satisfied.
-A partial failure MUST NOT be reported as NFS4_OK. The MDS can
-retry without restoring entries already removed.
+after the required ordering and drain barriers are satisfied. A
+partial failure MUST NOT be reported as NFS4_OK. The metadata server
+can retry without restoring entries already removed.
 
 ### RESPONSE CODES
 
@@ -968,13 +997,14 @@ NFS4ERR_BADXDR:
 : The request could not be decoded.
 
 NFS4ERR_DELAY:
-: The DS has not completed all required barriers.
+: The data server has not completed all required barriers.
 
 NFS4ERR_NOTSUPP:
 : The operation is recognized but unsupported.
 
 NFS4ERR_PERM:
-: The request was not received on an authorized MDS control session.
+: The request was not received on an authorized metadata server
+  control session.
 
 Applicable resource, session, and security errors from the base
 protocol can also be returned.
@@ -984,15 +1014,16 @@ protocol can also be returned.
 ## Control Authority
 
 TRUST_STATEID grants access and the revocation operations withdraw
-it. A DS relies on the authenticated issuer policy and protected
-control channel in {{sec-control-session}}. A self-declared pNFS
-role flag is insufficient. An issuer authorized for one export
+it. A data server relies on the authenticated issuer policy and
+protected control channel in {{sec-control-session}}. A self-declared
+pNFS role flag is insufficient. An issuer authorized for one export
 does not thereby acquire authority for another export.
 
-The MDS is trusted to authorize the correct target client,
-principal, mode, and expiry. A compromised authorized MDS can
-misuse that authority within its scope. This protocol does not
-validate an MDS's access-control decisions independently.
+The metadata server is trusted to authorize the correct target
+client, principal, mode, and expiry. A compromised authorized
+metadata server can misuse that authority within its scope. This
+protocol does not validate a metadata server's access-control
+decisions independently.
 
 ## Data Identity and Access Checks
 
@@ -1003,19 +1034,19 @@ AUTH_SYS bindings retain their client-machine trust assumptions.
 TLS machine authentication alone does not establish the identity
 of every local user issuing RPCs through that machine.
 
-The target clientid4 groups grants for revocation. This binding
-does not independently authenticate the MDS client incarnation on
-a DS data session. A GSS principal check identifies a principal;
-several client machines can use the same principal. Targeted
-revocation withdraws the registered stateids for the selected
-client, but it does not prove which machine presented one.
+The target clientid4 groups grants for revocation. This binding does
+not independently authenticate the metadata server client incarnation
+on a data server data session. A GSS principal check identifies a
+principal; several client machines can use the same principal.
+Targeted revocation withdraws the registered stateids for the
+selected client, but it does not prove which machine presented one.
 Stronger data-session binding requires an additional mechanism
 specified by a consuming protocol.
 
 The Flexible File binding retains file access checks and client
 responsibilities under {{sec-flex-files}}. Principal registration
-does not grant a right to ignore DS ownership, mode, or ACL checks.
-The RPCSEC_GSS support already described for tightly coupled
+does not grant a right to ignore data server ownership, mode, or ACL
+checks. The RPCSEC_GSS support already described for tightly coupled
 Flexible File deployments in {{Section 15.1.2 of RFC8435}} remains
 relevant. The synthetic-credential limitation in
 {{Section 15.1.1 of RFC8435}} concerns the loosely coupled model.
@@ -1029,29 +1060,29 @@ ordering, fresh-stateid, and revocation requirements in
 {{sec-revocation}}. A previously accepted registration MUST NOT
 become a new authorization after it has been withdrawn.
 
-Clock skew can extend access unless the conservative expiry rule
-in {{sec-expiry}} is applied. Lost revocation responses require
-the MDS to establish a barrier before conflicting access is
+Clock skew can extend access unless the conservative expiry rule in
+{{sec-expiry}} is applied. Lost revocation responses require the
+metadata server to establish a barrier before conflicting access is
 allowed. Recovery does not confer permission to reconstruct
 authorization from an untrusted client request.
 
 ## Resource Limits and Availability
 
-Registrations consume DS resources. Principal bindings, retired
-stateid records, and outstanding revocation barriers add to those
-resources. The DS MUST impose limits per issuer and target client.
-It MUST return an applicable resource error, such as
-NFS4ERR_RESOURCE, when it cannot accept a registration. It MUST
-NOT evict a live authorization or discard required revocation
-information in a way that grants access or breaks a barrier.
+Registrations consume data server resources. Principal bindings,
+retired stateid records, and outstanding revocation barriers add to
+those resources. The data server MUST impose limits per issuer and
+target client. It MUST return an applicable resource error, such as
+NFS4ERR_RESOURCE, when it cannot accept a registration. It MUST NOT
+evict a live authorization or discard required revocation information
+in a way that grants access or breaks a barrier.
 
-Synchronous registration makes layout availability depend on DS
-responses. The MDS MUST bound its registration attempts and use
-the failure behavior in {{sec-layoutget}}. Cached layouts reduce
-registration frequency, but renewal and recovery still consume
-control traffic. A deployment can reserve control resources for
-revocation so that new registrations do not prevent withdrawal
-of existing access.
+Synchronous registration makes layout availability depend on data
+server responses. The metadata server MUST bound its registration
+attempts and use the failure behavior in {{sec-layoutget}}. Cached
+layouts reduce registration frequency, but renewal and recovery still
+consume control traffic. A deployment can reserve control resources
+for revocation so that new registrations do not prevent withdrawal of
+existing access.
 
 ## Privacy and Downgrade Policy
 
@@ -1062,9 +1093,9 @@ TLS for the control channel. Data-path confidentiality is governed
 by the data protocol and its selected security service.
 
 Failure of capability discovery does not authorize an automatic
-policy downgrade. An MDS configured to require this protocol
-follows the restriction in {{sec-discovery}}. Selecting a loose
-model under a different deployment policy retains that model's
+policy downgrade. A metadata server configured to require this
+protocol follows the restriction in {{sec-discovery}}. Selecting a
+loose model under a different deployment policy retains that model's
 security properties and fencing scope.
 
 # IANA Considerations

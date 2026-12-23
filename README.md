@@ -48,4 +48,5 @@ the draft or publish a website.
 
 [SPLIT-NOTES.md](SPLIT-NOTES.md) records provenance, intentional
 changes from the parent draft, and design limits for author review.
+Follow the shared drafting conventions linked from [STYLE.md](STYLE.md).
 See [CONTRIBUTING.md](CONTRIBUTING.md) for IETF contribution rules.

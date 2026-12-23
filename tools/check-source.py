@@ -43,6 +43,16 @@ def main():
             errors.append(f"unresolved reference: {ref}")
     if re.search(r"ffv2|CHUNK_|I-D\.", text, re.I):
         errors.append("a consuming draft's identifier crossed the split boundary")
+    abstract = text.split("--- abstract\n", 1)[1].split("\n---", 1)[0]
+    body = text.split("--- middle\n", 1)[1].split("\n--- back", 1)[0]
+    body = re.sub(r"^#+.*$", "", body, flags=re.M)
+    for label, section in (("abstract", abstract), ("body", body)):
+        first = re.search(r"\bpNFS\b", section)
+        definition = re.search(r"Parallel\s+NFS\s+\(pNFS\)", section)
+        if first and not (
+            definition and definition.start() <= first.start() < definition.end()
+        ):
+            errors.append(f"pNFS is not expanded at first use in the {label}")
     for name, number in (
         ("TRUST_STATEID", 89), ("REVOKE_STATEID", 90),
         ("BULK_REVOKE_STATEID", 91),
@@ -51,15 +61,23 @@ def main():
             errors.append(f"unexpected operation number: {name}")
 
     code = False
+    code_kind = None
+    prose = False
     for number, line in enumerate(text.splitlines(), 1):
+        if line == "--- abstract":
+            prose = True
         if not line.isascii():
             errors.append(f"line {number}: non-ASCII source")
         if line.rstrip() != line:
             errors.append(f"line {number}: trailing whitespace")
         if line.startswith("~~~"):
             code = not code
+            code_kind = line[3:].strip() if code else None
         elif code and len(line) > 69:
             errors.append(f"line {number}: code line exceeds 69 characters")
+        if prose and (not code or code_kind == "xdr") and not line.lstrip().startswith("|"):
+            if re.search(r"\b(?:MDS|DS|DSes|FFv1|FFv2)\b", line):
+                errors.append(f"line {number}: role or layout abbreviation in prose")
     if code:
         errors.append("unclosed code fence")
     if not text.endswith("\n"):

@@ -2,6 +2,7 @@
 
 Follow the instructions inherited from the parent IETF directory.
 Use the IETF draft skill and the configured IETF review prompts.
+Follow STYLE.md, which points to the shared flexfiles-v2 style guide.
 
 This draft is a standalone control protocol with an RFC 8435
 binding. Keep normative dependencies limited to published RFCs.
