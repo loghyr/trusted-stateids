@@ -9,8 +9,10 @@ layout in RFC 8435. It has no normative dependency on Flex Files v2.
 The operation numbers remain 89, 90, and 91.
 NFS4ERR_TRUST_REQUIRED (10112) supports restoration through
 LAYOUTERROR reporting and bounded client backoff.
-The initial binding permits one authorizing identity per live
-client/file/layout-type grant and prohibits cross-user layout reuse.
+Each trusted stateid authorizes one identity. Multiple identities
+can hold concurrent trusted grants for a file while sharing the
+client's layout-control state. Cross-user authorization reuse is
+prohibited.
 
 This repository is local. No remote, hosted editor's copy, or
 Datatracker submission has been configured.

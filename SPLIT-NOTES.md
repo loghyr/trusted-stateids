@@ -22,7 +22,7 @@ The new draft has only published RFCs in its normative references.
 | Tight Coupling Control Protocol | General MDS-to-DS control protocol |
 | TRUST_STATEID, REVOKE_STATEID, BULK_REVOKE_STATEID | Operations 89, 90, and 91 retained |
 | Per-device coupling flags | RFC 8435's existing coupling boolean in the v1 binding |
-| Layout stateid authorization | Defined explicitly as an RFC 8435 authorization extension |
+| Layout stateid authorization | Independent per-identity trusted stateids in ffds_stateid; common layout state manages coverage |
 | Compact writer identity | General MDS-assigned client tag; zero in the v1 binding |
 | Chunk operation admission checks | Ordinary READ/WRITE checks in the v1 binding |
 | Chunk lock transfer, escrow, and repair | Owned by a future consuming specification |
@@ -35,19 +35,20 @@ The following are substantive protocol choices in this initial draft.
 They are not claims that the parent already specified these behaviors.
 
 1. **NORMATIVE: RFC relationship.** The draft updates RFC 8435
-   Sections 2, 2.3, and 5.1. RFC 8881 Section 13 describes
+   Sections 2, 2.3, 5.1, and 7. RFC 8881 Section 13 describes
    LAYOUT4_NFSV4_1_FILES; the specific layout-stateid prohibition
    is in Section 13.9.1. It is not asserted to govern every NFS
    storage protocol or Flexible File I/O directly.
 2. **NORMATIVE: scope of v1 authorization.** The initial binding
-   is limited to whole-file layouts and a single effective mode.
+   is limited to whole-file layouts and one mode per trusted grant.
    The inherited arguments carry no authorized byte ranges.
    Range-limited grants require an additional specified mechanism.
-3. **NORMATIVE: stateid identity.** DS authorization matches the
-   other field. A layout sequence change does not create rights.
-   A zero data-path seqid is accepted for existing client behavior.
-   An authorization reduction revokes the old grant and uses a
-   fresh stateid after retirement of the old layout state.
+3. **NORMATIVE: stateid identity.** Data authorization matches the
+   trusted stateid's other field; this binding sets its seqid to
+   zero. The trusted value is independent of the common layout
+   stateid. An authorization reduction revokes and drains the old
+   data grant and uses a fresh trusted stateid. Unrelated grants
+   and common layout state need not be retired. See decision 19.
 4. **NORMATIVE: general client tag.** tsa_client_id remains in the
    same argument position and is zero for this v1 binding.
    A consuming specification supplies its own data-path tag rules.
@@ -77,23 +78,26 @@ They are not claims that the parent already specified these behaviors.
     simultaneously be anonymous and registered. Distinct device
     identities separate choices that require different stateids.
     Data I/O requires file access checks in addition to trust.
-12. **NORMATIVE: recovery.** Invalid authorization requires layout
-    return and reacquisition. Missing registration after a loss of
+12. **NORMATIVE: recovery.** Invalid authorization requires dropping
+    and reacquiring the affected identity's trusted grant. Common
+    layout return remains scope-wide. Missing registration after a loss of
     authorization state follows decision 17. An error report cannot
     revive a revoked grant. Crash recovery preserves or clears the
     issuer's complete authorization and revocation scope.
 13. **NORMATIVE: v1 state ownership.** RFC 8881 Section 12.5.2
-    gives one layout stateid per client/file/layout type. The
-    principal-isolation correction in decision 18 therefore permits
-    one active authorizing identity within that scope. The client's
-    per-identity I/O cache does not create additional generic layout
-    state. Competing acquisitions are serialized; another identity
-    uses independently authorized metadata-server I/O while the
-    grant remains live.
+    gives one layout stateid per client/file/layout type. That
+    common state manages layout operations and coverage; independent
+    per-identity data grants can coexist under it. Different data
+    tokens in overlapping bodies are credential variants, with the
+    same physical mapping and stripe geometry. The original
+    single-identity serialization was removed in decision 19.
 14. **NORMATIVE: partial returns.** A partial LAYOUTRETURN does not
     shrink a DS entry with no ranges. Before relying on a returned
     range for conflicting access, the MDS revokes and drains the
-    whole grant and recalls surviving references.
+    affected whole-file grants across identities and recalls
+    surviving references in the affected layout mode. READ and RW
+    coverage are tracked separately; a READ return does not discard
+    still-held RW coverage.
 15. **NORMATIVE: generic mandatory-lock rule.** RFC 8881 Section
     12.5.1 prohibits simultaneous layouts and mandatory locks when
     the DS cannot enforce the locks. That generic pNFS constraint
@@ -108,10 +112,15 @@ They are not claims that the parent already specified these behaviors.
     loss. Retained evidence of invalid, expired, or revoked state
     still produces BAD_STATEID. A recovery marker persists until an
     issuer-wide bulk revoke explicitly withdraws the old scope.
-    The client reports once with LAYOUTERROR and retries data I/O
-    with bounded exponential backoff. It retains the layout during
-    that attempt, maintains normal lease/callback processing, and
-    falls back to layout return/reacquisition when recovery fails.
+    The client reports with LAYOUTERROR and retries data I/O with
+    bounded exponential backoff. Each trusted stateid/device has
+    its own attempt and budget. Reports identify common control
+    scope; the metadata server revalidates and restores all still-live
+    associated grants from its own records. The client retains its
+    view during the attempt and maintains lease/callback processing.
+    Failure discards the affected data grant before reacquisition
+    or metadata-server I/O; common layout return has scope-wide
+    effects and is not a per-user release.
     Budget expiry stops new restoration retries; unresolved data
     requests, including uncertain WRITEs, retain their ordinary
     session recovery and fencing obligations before fallback.
@@ -135,9 +144,35 @@ They are not claims that the parent already specified these behaviors.
     isolated by authentication flavor and authorizing identity.
     Background I/O and recovery retain that identity. Layout return,
     error reporting, lease renewal, and callbacks retain their normal
-    client-owned authority. A second identity cannot receive the
-    active grant; replacement requires withdrawal and retirement.
+    client-owned authority. A second identity cannot receive another
+    identity's grant. Decision 19 replaces the initial single-active-
+    identity restriction with concurrent, independently issued
+    trusted stateids.
     No wire fields, error values, or operation numbers change.
+19. **NORMATIVE: concurrent per-identity grants (2026-12-23).** At
+    the author's request, separate the shared layout-control
+    stateid from the registered data stateids already carried by
+    ffds_stateid. Data servers retain all active trusted grants for
+    a file, subject to resource limits, and reject new registrations
+    rather than evict live grants to admit another identity.
+    Each principal gets independently authorized data stateids and
+    permissions. Acquiring or replacing one does not retire another
+    principal's grant or the common layout state. Overlapping views
+    retain identical physical mapping and stripe geometry.
+    Generic recall/return still acts across identities in its range
+    and layout-mode scope. LAYOUTERROR cannot identify an individual
+    data token, so restoration revalidates each still-live original
+    grant in the reported common scope/device. Retry budgets remain
+    per trusted stateid/device; another identity's success cannot
+    end or reset them. Uncertain WRITEs retain normal recovery and
+    fencing requirements before token replacement or path fallback.
+    Per-grant BAD_STATEID/ACCESS reporting explicitly uses
+    LAYOUTERROR as an update to RFC 8435 Section 7. Its scope-wide
+    recall/return requirements remain for storage/mapping recovery,
+    rather than forcing every per-user authorization failure to
+    withdraw other identities' common layout coverage.
+    No wire fields, operation numbers, error values, or completion
+    mechanism are added by this correction.
 
 ## Review limits
 

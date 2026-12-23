@@ -47,7 +47,8 @@ informative:
 
 This document specifies a control protocol through which a Parallel
 NFS (pNFS) metadata server registers and revokes client authorization
-at data servers. Three NFSv4.2 operations, TRUST_STATEID, REVOKE_STATEID,
+at data servers. Three NFSv4.2 operations, TRUST_STATEID,
+REVOKE_STATEID,
 and BULK_REVOKE_STATEID, manage authorization identified by stateids
 chosen by the metadata server. The protocol includes capability
 discovery, authenticated control sessions, renewal, and recovery.
@@ -66,7 +67,8 @@ NFSv4 Working Group and does not represent working group consensus.
 # Introduction
 
 The flexible file v1 layout {{RFC8435}} for Parallel NFS (pNFS)
-supports loosely coupled and tightly coupled storage devices. Its loosely coupled model
+supports loosely coupled and tightly coupled storage devices. Its
+loosely coupled model
 uses filehandles and synthetic credentials supplied in the layout.
 It does not require the metadata server to install per-client
 authorization state at a data server before issuing each layout.
@@ -132,10 +134,16 @@ Target client:
   namespace. It is distinct from the clientid4 assigned to the
   metadata server on its data server control session.
 
-Registered stateid:
+Layout stateid:
+: The stateid used for layout management at the metadata server.
+  It identifies the owning client's layout state for a file and
+  layout type. It does not identify a principal's data authorization.
+
+Registered stateid (trusted stateid):
 : A metadata-server-selected stateid4 used to identify authorization
-  at a data server. The binding in {{sec-flex-files}} uses a layout
-  stateid for this purpose. Stateids remain opaque to clients.
+  at a data server. The binding in {{sec-flex-files}} carries this
+  value in ffds_stateid, separately from the layout stateid used
+  for layout management. Stateids remain opaque to clients.
 
 Trust entry:
 : The authorization associated with an issuer, a data server
@@ -175,11 +183,12 @@ specifies a global stateid in ffds_stateid for tightly coupled
 devices. Those requirements are the relevant starting point for
 extending Flexible File authorization.
 
-This document updates Sections 2, 2.3, and 5.1 of {{RFC8435}} by
+This document updates Sections 2, 2.3, 5.1, and 7 of {{RFC8435}} by
 defining an additional, explicitly specified authorization model. In
-this model, ffds_stateid carries a metadata server layout stateid
-registered for data I/O by TRUST_STATEID. The data server validates
-that authorization as defined here. This document does not change the
+this model, ffds_stateid carries an independently allocated trusted
+stateid registered for data I/O by TRUST_STATEID. The data server
+validates that authorization as defined here. This document does not
+change the
 stateid rules for LAYOUT4_NFSV4_1_FILES.
 
 ## Authorization and Lock State
@@ -309,6 +318,15 @@ non-special stateid, and identify a nonzero target clientid4. The
 data server MUST scope the entry to the authenticated issuer and that
 issuer's data server filehandle context.
 
+A data server MUST support concurrent trust entries for the same
+file and issuer context, distinguished by registered stateid.
+Installing or renewing one entry MUST NOT replace another entry's
+principal or permissions. Active entries remain available until
+expiry or revocation, except when authorization state is lost as
+described in {{sec-ds-recovery}}. A data server that lacks resources
+for a new entry MUST reject that registration with NFS4ERR_RESOURCE
+rather than evict another live grant to admit it.
+
 The data server identifies a registered authorization by the
 stateid's 12-byte other field within that scope. It MUST NOT
 interpret the seqid field as a separate authorization or use it to
@@ -336,7 +354,8 @@ additional tag allocation, carriage, and validation rules.
 
 Registration for an existing entry MUST retain the target client,
 client tag, iomode, and principal. A request that changes one of
-those values MUST fail with NFS4ERR_INVAL. Reducing rights requires revocation
+those values MUST fail with NFS4ERR_INVAL. Reducing rights requires
+revocation
 and a new registered stateid. Increasing rights requires either a
 new registered stateid or another mechanism specified by a consuming
 protocol. This specification provides the new-stateid path.
@@ -546,8 +565,9 @@ layout.
 
 Implementing the flexible file v1 layout or NFSv4.2 does not by itself
 establish support for NFS4ERR_TRUST_REQUIRED. A deployment using this
-binding MUST ensure that its clients implement identity-isolated
-grant use in {{sec-flex-stateid}} and the recovery procedure in
+binding MUST ensure that its clients implement separate layout and
+trusted stateids, identity-isolated grant use in {{sec-flex-stateid}},
+and the recovery procedure in
 {{sec-flex-recovery}}. The existing coupling boolean advertises
 neither client capability.
 
@@ -566,35 +586,48 @@ synthetic credentials without an explicit policy decision.
 
 ## Stateid and Authorization Scope {#sec-flex-stateid}
 
-The metadata server MUST register the layout stateid returned by
-LAYOUTGET and place that stateid in ffds_stateid for each trusted
-data server. The client MUST use ffds_stateid for READ and WRITE
-against the corresponding data server filehandle. It MUST NOT
-substitute its metadata server open, lock, or delegation stateid for
-that value.
+The metadata server MUST allocate a trusted stateid for each
+independent data-access grant and place it in ffds_stateid for the
+corresponding data servers. It MUST register that value through
+TRUST_STATEID before returning the grant. The trusted stateid's other
+field MUST differ from the layout stateid's other field. Different
+authorizing identities MUST receive distinct trusted stateids.
+
+The client MUST use ffds_stateid for READ and WRITE against the
+corresponding data server filehandle. It MUST NOT substitute the
+layout stateid or a metadata server open, lock, or delegation stateid
+for that value. Conversely, it MUST use the layout stateid in
+LAYOUTGET, LAYOUTRETURN, LAYOUTCOMMIT, and LAYOUTERROR where those
+operations require it. It MUST NOT substitute a trusted stateid in
+those layout-management arguments.
 
 The initial binding specified here supports whole-file layouts. The
 metadata server MUST issue grants covering offset zero through
-NFS4_UINT64_MAX, using one effective authorization mode for the
-client and file. The three control operations carry no byte-range
+NFS4_UINT64_MAX, with a specified iomode for each grant. The metadata
+server MUST retain each grant's authorizing identity, iomode,
+coverage, trusted stateid, device and filehandle mapping, and
+association with the owning client's layout-control scope. The
+three control operations carry no byte-range
 authorization, so a partial layout alone cannot limit data server
 admission to a smaller range. A consuming extension can define
 range-limited authorization separately.
 
 Layout stateid sequencing on the metadata server remains governed by
-{{Section 12.5.3 of RFC8881}}. A data server recognizes the
-registered authorization by its other field, as specified in
-{{sec-registration}}. It MUST accept either the seqid supplied in
-ffds_stateid or zero with the same registered other value. Neither
-representation bypasses expiry, revocation, or principal checks.
-Updating a layout sequence number does not create new authorization
-rights.
+{{Section 12.5.3 of RFC8881}}. All identity-specific acquisitions in
+the same client, file, and layout-type scope share that layout state
+and its sequencing. The metadata server MUST set a trusted stateid's
+seqid to zero for this binding. A data server recognizes its
+authorization by the other field under {{sec-registration}}. Layout
+sequence changes do not change a trusted stateid or its permissions.
 
-A metadata server MUST NOT narrow a live grant in place. To change
-from read/write to read-only authorization, it MUST recall the
-affected layouts, revoke the old registered stateid, and issue a
-fresh layout stateid after the old layout state has been retired. The
-new stateid is distributed in a new layout.
+A metadata server MUST NOT narrow a live grant in place. Before
+relying on reduced authorization, it MUST revoke and drain the
+superseded trusted grants under {{sec-revocation}}. A replacement
+grant uses a fresh trusted stateid distributed by LAYOUTGET. Other
+identities' grants and the common layout state can remain live.
+The client MUST resolve any uncertain data request under normal
+session, write-recovery, and fencing rules before resubmitting it
+with a replacement trusted stateid, even on the same data server.
 
 The client MUST request LAYOUTGET under the authorizing identity
 that will perform data I/O. For RPCSEC_GSS, the metadata server MUST
@@ -614,23 +647,24 @@ identity does not transfer the first identity's layout authorization.
 The client MUST obtain independent authorization for that identity.
 
 The metadata server assigns one layout stateid per client, file, and
-layout type, as specified in {{Section 12.5.2 of RFC8881}}. This
-binding therefore permits one active authorizing identity in that
-scope. The client MUST retain layout-state ownership at that scope
-while isolating data-I/O use by authorizing identity. It MUST NOT
-treat another identity's acquisition as an independent layout-state
-lifecycle within the same scope. The metadata server MUST serialize
-competing acquisitions and their registration work so that only one
-authorizing identity receives the live grant.
+layout type, as specified in {{Section 12.5.2 of RFC8881}}. That
+common control state does not limit the number of active trusted
+stateids. The metadata server and data servers MUST support
+concurrent independently authorized grants for different identities
+in that scope, subject to resource and ordinary access constraints.
+The metadata server MUST authorize each acquisition independently;
+possession of the common layout stateid does not establish another
+identity's permission to access the file.
 
-While the grant remains live, the metadata server MUST NOT
-issue its layout or add a principal binding for another identity.
-It MUST reject a conflicting LAYOUTGET, for example with
-NFS4ERR_LAYOUTTRYLATER. Independently authorized access for another
-identity can use I/O through the metadata server. Issuing a trusted
-grant for that identity requires return or withdrawal of the old
-grant, completion of any revocation barrier, and retirement of the
-old layout state. The replacement grant uses a fresh stateid.
+Identity-specific layout bodies for overlapping coverage MUST
+describe the same physical file mapping and stripe geometry. Their
+different ffds_stateid values represent different authorization
+grants, not conflicting storage mappings. The client MUST retain the
+authorizing identity, iomode, and data server filehandle association
+of each trusted stateid when processing overlapping LAYOUTGET
+results. It MUST NOT overwrite one identity's authorization with
+another's token. Ordinary pNFS sequencing and recall requirements
+continue to govern changes to the common layout.
 
 Background I/O, writeback, and data retries MUST retain the original
 grant's authorizing identity. If its credentials expire, the client
@@ -647,13 +681,12 @@ grant's authorizing identity and do not authorize a change to it.
 
 ## Grant and Data I/O {#sec-flex-grant}
 
-For each data server in a proposed layout, the metadata server sends
-a compound of
-the following form:
+For each data server in an identity's proposed layout grant, the
+metadata server sends a compound of the following form:
 
 ~~~
 SEQUENCE + PUTFH(ds_filehandle) + TRUST_STATEID(
-    tsa_stateid       = layout_stateid,
+    tsa_stateid       = trusted_stateid,
     tsa_pnfs_clientid = clientid_at_mds,
     tsa_client_id     = 0,
     tsa_iomode        = layout_iomode,
@@ -710,38 +743,53 @@ through the metadata server remain metadata server operations.
 ## Recall, Return, and Authorization Failure {#sec-flex-recovery}
 
 The metadata server recalls layouts using the existing callbacks.
-When a client returns all layouts for a registered grant, the
-metadata server MUST withdraw that grant or allow it to expire before
-reusing the authorization scope for conflicting access. A lease
-expiry or unanswered recall requires the barrier in
-{{sec-revocation}}.
+A recall or LAYOUTRETURN applies to the common layout coverage and
+iomode across all authorizing identities in its client/file/type
+scope. Identity-specific cached bodies are not independently
+returnable references to that common layout. The client MUST
+coordinate affected I/O and callback handling across all of them.
+Returning READ coverage does not release still-held RW coverage;
+LAYOUTIOMODE4_ANY includes both modes.
+
+When common coverage is withdrawn, the metadata server MUST withdraw
+the associated trusted grants across identities, or establish their
+expiry and drain barriers, before relying on that withdrawal for
+conflicting access. A lease expiry or unanswered recall requires
+the barrier in {{sec-revocation}}. Discarding one identity's cached
+authorization does not by itself return the common layout.
 
 On NFS4ERR_TRUST_REQUIRED, the client MUST suspend the affected data
 I/O and report the error using LAYOUTERROR
 ({{Section 15.6 of RFC7862}}). The report uses the metadata server
 filehandle, current layout stateid, affected byte range, device ID,
 and the operation that returned the error. The client MUST maintain
-one recovery attempt per layout and device and send one report for
-that attempt. Further affected I/O joins the existing attempt. The
-client MUST NOT send another report merely because a data retry
-receives the same error. Retransmission of an unanswered report
-follows the normal NFSv4 session rules.
+one recovery attempt per trusted stateid and device. Further I/O
+using that trusted stateid joins the existing attempt. Each attempt
+MUST be covered by a LAYOUTERROR report. The client MAY coalesce
+reports for active attempts in the same common layout/device scope.
+It MUST NOT send another report merely because a data retry receives
+the same error. Retransmission of an unanswered report follows the
+normal NFSv4 session rules.
 
 A metadata server implementing this binding MUST support processing
 that report. It MUST verify that the reporting client holds the
-identified layout, that the device belongs to it, and that the
-client's lease and authorization remain valid. If those checks
-succeed and the existing grant remains recoverable, it MUST attempt
-to restore the grant's original principal binding on the reporting
-device using TRUST_STATEID and its own grant records. It MUST
-coalesce concurrent reports for the same grant and device while
-restoration is pending. An error report MUST NOT
-restore a revoked grant or extend authorization beyond the client's
-current lease. When the checks fail, normal layout revocation and
-recovery apply.
+identified common layout coverage, that the device belongs to it,
+and that the client's lease remains valid. LAYOUTERROR identifies
+that common scope, not the failed trusted stateid or principal.
+The metadata server MUST use its own records to identify all
+still-live trusted grants associated with the scope and device and
+attempt to restore their original bindings through TRUST_STATEID.
+It MUST revalidate each grant's identity, mode, coverage, expiry,
+and withdrawal status immediately before installation and apply the
+registration/revocation ordering in {{sec-revocation}}. Superseded,
+expired, and revoked grants MUST be excluded. It MUST coalesce
+concurrent reports for the same common scope and device while
+restoration is pending. When the scope checks fail, normal layout
+revocation and recovery apply.
 
-Restoration MUST retain the grant's original authorizing identity
-and mode. The metadata server MUST NOT derive a replacement data
+Restoration MUST retain each grant's original authorizing identity
+and mode and MUST NOT extend access beyond the client's current
+lease. The metadata server MUST NOT derive a replacement data
 principal from the reporting RPC's credentials or add another
 principal because that user encountered the error. The client MUST
 perform restoration retries under the original identity as required
@@ -766,14 +814,16 @@ chosen maximum. It MAY add jitter. Each retry MUST be a new NFSv4
 request under normal session sequencing, rather than a replay of
 the completed request that returned the error.
 
-The client can retain the layout while that bounded recovery is in
+The client can retain its layout view while bounded recovery is in
 progress. It MUST continue its normal lease renewal and callback
 processing. A recall, layout withdrawal, or loss of the client's
 lease MUST end the retry attempt and invoke the applicable normal
-recovery. A successful data operation ends the attempt. A different
-data-operation error ends the attempt and follows that error's
-recovery rules. A LAYOUTERROR error concerning the layout stateid or
-file MUST end the attempt and invoke the applicable recovery rules.
+recovery. A successful data operation using the affected trusted
+stateid ends that attempt. Another trusted stateid's success MUST
+NOT end or reset it. A different data-operation error ends the
+affected attempt and follows that error's recovery rules. A
+LAYOUTERROR error concerning the common layout stateid or file
+invokes the applicable layout-scope recovery rules.
 
 If the budget expires or the report cannot be delivered, the client
 MUST stop issuing new restoration retries. It MUST resolve any
@@ -783,29 +833,49 @@ the I/O through another path. The budget bounds new restoration
 retries; it does not permit abandoning a WRITE whose execution is
 uncertain.
 
-After resolving outstanding requests, the client MUST return the
-affected layout using the existing flexible file v1 layout
-error-reporting procedures. It then obtains a new layout or uses
-I/O through the metadata server where that path is permitted. A new
-layout request is subject to the existing grant-path failure rules.
+After resolving outstanding requests, the client MUST discard the
+failed trusted grant from the affected identity's I/O cache. It can
+request replacement authorization through LAYOUTGET under that
+identity or use I/O through the metadata server where permitted.
+While common layout state remains held, LAYOUTGET uses its current
+layout stateid and does not create another layout-control scope.
+A new request is subject to the existing grant-path failure rules.
 
-For NFS4ERR_BAD_STATEID and other authorization errors, the client
-MUST report the error using the procedures in
-{{Section 7 of RFC8435}}, return the affected layout, and obtain new
-authorization before resuming data server I/O under this binding.
-It can use the metadata server I/O path where that path is permitted.
+For NFS4ERR_BAD_STATEID and other per-grant authorization errors,
+the client MUST report the error through LAYOUTERROR, using the
+common layout stateid, affected range, device, and failed operation.
+It MUST stop using the affected trusted stateid and discard that
+identity's cached grant. It MUST obtain new
+authorization before resuming data server I/O for that grant. It
+MUST resolve uncertain data requests before using a replacement
+token or another I/O path. A per-grant failure MUST NOT by itself
+cause LAYOUTRETURN of common coverage still used by other valid
+grants. Errors requiring layout-scope recovery continue to use
+the normal recall and return procedures.
+
+This per-grant authorization recovery updates the reporting and
+recall requirements in {{Section 7 of RFC8435}}. It uses
+LAYOUTERROR without requiring common layout return or recall solely
+because an identity's trusted grant failed. Storage or mapping
+failures that require layout-scope recovery retain Section 7's
+normal recall, LAYOUTRETURN, and error-reporting procedures.
 
 A client can return part of a whole-file layout using the normal
 LAYOUTRETURN procedures. Such a return does not reduce the rights
-stored in the range-free data server entry. The metadata server MUST
+stored in a range-free data server entry. The metadata server MUST
 NOT rely on a partial return or recall as a data server authorization
-reduction. Before granting conflicting access to a returned range, it
-MUST revoke and drain the entire grant and recall any surviving
-layouts that refer to it. Fresh trusted access requires a new
-whole-file grant after the old layout state is retired. Returning a
-range without a conflicting authorization change can leave the
-remaining grant live, subject to the client obligations in
-{{sec-rfc-relationship}}.
+reduction. Before granting conflicting access to a returned range,
+it MUST revoke and drain every whole-file trusted grant associated
+with the withdrawn range and iomode, across authorizing identities,
+and recall surviving coverage that would otherwise rely on those
+grants. It MUST account separately for any still-held RW coverage
+when processing a READ return. Other coverage and its grants remain
+subject to the normal conflict rules. Fresh trusted access for a
+withdrawn grant requires new whole-file authorization and a fresh
+trusted stateid; it does not require retiring unrelated layout
+state. Returning a range without a conflicting authorization change
+can leave remaining grants live, subject to the client obligations
+in {{sec-rfc-relationship}}.
 
 # Bindings Defined by Other Specifications {#sec-other-bindings}
 
