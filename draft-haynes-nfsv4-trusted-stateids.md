@@ -926,7 +926,7 @@ three slash characters can be extracted as the new declarations.
 The enum and dispatch fragments show additions to existing types;
 they are not replacement definitions of those types.
 
-The code components in this document are subject to the Simplified
+The code components in this document are subject to the Revised
 BSD License specified in the IETF Trust Legal Provisions Relating
 to IETF Documents. The copyright notice and license provisions
 of this document apply to the extracted code.
