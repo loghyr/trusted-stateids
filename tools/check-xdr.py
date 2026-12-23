@@ -41,17 +41,22 @@ def assemble(base, draft):
     if re.search(r"^\s*///", base, re.M):
         base = extract(base)
     extension = extract(draft)
-    flag = re.search(
-        r"\bconst EXCHGID4_FLAG_USE_TRUST_STATEID\s*=\s*(0x[0-9A-Fa-f]+)\s*;",
-        extension,
-    )
-    if not flag or int(flag.group(1), 16) != 0x00080000:
-        raise ValueError("trusted-stateid feature bit must be 0x00080000")
-    for name, value in re.findall(
-        r"\bconst (EXCHGID4_FLAG_\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+)", base
-    ):
-        if name == "EXCHGID4_FLAG_USE_TRUST_STATEID" or int(value, 0) & 0x00080000:
-            raise ValueError(f"trusted-stateid feature bit collides with {name}")
+    flags = {
+        "EXCHGID4_FLAG_USE_TRUST_STATEID": 0x00080000,
+        "EXCHGID4_FLAG_USE_PNFS_CONTROL": 0x00400000,
+    }
+    for flag_name, flag_value in flags.items():
+        match = re.search(
+            rf"\bconst {flag_name}\s*=\s*(0x[0-9A-Fa-f]+)\s*;",
+            extension,
+        )
+        if not match or int(match.group(1), 16) != flag_value:
+            raise ValueError(f"{flag_name} must be {flag_value:#010x}")
+        for name, value in re.findall(
+            r"\bconst (EXCHGID4_FLAG_\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+)", base
+        ):
+            if name == flag_name or int(value, 0) & flag_value:
+                raise ValueError(f"{flag_name} collides with {name}")
     status = re.search(r"^NFS4ERR_TRUST_REQUIRED\s*=\s*(\d+)\b", draft, re.M)
     if not status or int(status.group(1)) != 10112:
         raise ValueError("NFS4ERR_TRUST_REQUIRED must have value 10112")
@@ -121,7 +126,7 @@ def main():
             source = Path(directory) / "nfs4_ext.x"
             source.write_text(combined)
             subprocess.run([rpcgen, "-h", str(source)], check=True, stdout=subprocess.DEVNULL)
-        print("RFC 7863 plus error 10112, operations 89/90/91, and both dispatch unions: rpcgen passed")
+        print("RFC 7863 plus both flags, error 10112, operations 89/90/91, and dispatch unions: rpcgen passed")
         return 0
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)

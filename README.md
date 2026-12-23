@@ -8,7 +8,10 @@ BULK_REVOKE_STATEID, with a proposed binding to the Flexible File
 layout in RFC 8435. It has no normative dependency on Flex Files v2.
 The operation numbers remain 89, 90, and 91. NFSv4.2 EXCHANGE_ID
 feature negotiation selects the updated contract on the metadata,
-data, and control paths.
+data, and control paths. EXCHGID4_FLAG_USE_PNFS_CONTROL selects a
+separate control-purpose clientid; its request cannot also request
+the metadata-server or non-pNFS server role. Authentication and
+issuer authorization remain required.
 NFS4ERR_TRUST_REQUIRED (10112) supports restoration through
 LAYOUTERROR reporting and bounded client backoff.
 Each trusted stateid authorizes one identity. Multiple identities

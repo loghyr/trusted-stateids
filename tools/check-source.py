@@ -62,6 +62,13 @@ def main():
     if not re.search(r"^NFS4ERR_TRUST_REQUIRED\s*=\s*10112\b", text, re.M):
         errors.append("NFS4ERR_TRUST_REQUIRED must have value 10112")
 
+    for flag, value in (
+        ("EXCHGID4_FLAG_USE_TRUST_STATEID", "0x00080000"),
+        ("EXCHGID4_FLAG_USE_PNFS_CONTROL", "0x00400000"),
+    ):
+        if not re.search(rf"const {flag}\s*=\s*{value};", text):
+            errors.append(f"unexpected flag declaration: {flag}")
+
     code = False
     code_kind = None
     prose = False

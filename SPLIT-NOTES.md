@@ -281,3 +281,22 @@ At the author's request, the working repository is hosted at
 https://github.com/loghyr/trusted-stateids. This updates the
 local-only hosting status recorded above. It does not submit
 the Internet-Draft or change its protocol or review status.
+
+## Dedicated control-purpose flag
+
+At the author's request, EXCHGID4_FLAG_USE_PNFS_CONTROL uses a fresh
+bit, 0x00400000, outside EXCHGID4_FLAG_MASK_PNFS. The local draft
+allocation scan includes rfc5661bis, proxy, erasure-server, trusted
+stateid, and recall-device declarations; none uses this value.
+The existing MDS request bit is no longer a control-session marker.
+
+Control-purpose requests also request the data-server role and
+exclude the metadata-server and non-pNFS request roles. Invalid
+combinations produce INVAL. Purpose and feature negotiation are
+separate and fixed for a confirmed clientid across all its sessions.
+A purpose change requires a new client owner and clientid. The
+three control operations require the negotiated purpose, the trusted
+stateid feature, and authenticated issuer authorization. An old
+MDS-role request or an unacknowledged purpose cannot enable them.
+Operation numbers, argument/result structures, error values, grant
+lifetimes, and principal isolation are unchanged.

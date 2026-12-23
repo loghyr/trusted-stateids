@@ -236,16 +236,17 @@ retain authorization that the metadata server has to renew or revoke.
 ## Control Sessions and Issuer Identity {#sec-control-session}
 
 The metadata server sends control operations on an NFSv4.2 session
-established with the data server. It MUST negotiate the feature in
-{{sec-feature-negotiation}} for that control clientid4.
-The metadata server MUST present
-EXCHGID4_FLAG_USE_PNFS_MDS in its EXCHANGE_ID arguments for that
-control identity. The data server MUST reject a control operation
-received on any other session with NFS4ERR_PERM.
+established with the data server. For that control clientid4, it
+MUST negotiate both EXCHGID4_FLAG_USE_PNFS_CONTROL and
+EXCHGID4_FLAG_USE_TRUST_STATEID under {{sec-feature-negotiation}}.
+The data server MUST reject a control operation with NFS4ERR_PERM
+unless its session belongs to a clientid4 with the control-purpose
+flag negotiated. The ordinary server-role request for this path is
+EXCHGID4_FLAG_USE_PNFS_DS, not EXCHGID4_FLAG_USE_PNFS_MDS.
 
-The role flag is self-declared. The data server MUST additionally
+The control-purpose flag is self-declared. The data server MUST additionally
 authenticate the control peer and authorize it as a metadata server
-for the files affected by the request. The role flag alone does not
+for the files affected by the request. The control-purpose flag alone does not
 grant that authority. A control connection MUST provide mutual
 authentication and integrity protection using either:
 
@@ -276,8 +277,8 @@ the caller.
 ## Capability Discovery {#sec-discovery}
 
 The metadata server probes support after establishing an authorized
-control session with the feature negotiated. An earlier implementation
-that does not acknowledge the feature is ineligible even if it returns
+control session with both flags negotiated. An earlier implementation
+that does not acknowledge both is ineligible even if it returns
 NFS4ERR_INVAL for the probe. The probe uses PUTROOTFH followed by TRUST_STATEID
 with the anonymous stateid, zero client identifiers, READ iomode, a
 zero
@@ -608,39 +609,65 @@ client state was not recovered or whose authorization was withdrawn.
 
 ## Feature Negotiation {#sec-feature-negotiation}
 
-EXCHGID4_FLAG_USE_TRUST_STATEID is an OPTIONAL NFSv4.2 feature bit
-in EXCHANGE_ID's eia_flags and eir_flags. {{sec-feature-bit}} defines
-its value. It is outside EXCHGID4_FLAG_MASK_PNFS and does not change
-the server-role flags or confer control authority.
+EXCHGID4_FLAG_USE_TRUST_STATEID and EXCHGID4_FLAG_USE_PNFS_CONTROL
+are OPTIONAL NFSv4.2 bits in EXCHANGE_ID's eia_flags and eir_flags.
+{{sec-feature-bit}} defines their values. Both are outside
+EXCHGID4_FLAG_MASK_PNFS and leave the server-role flags unchanged.
+Neither flag confers authority on its own.
 
-An entity requesting this feature MUST set the bit in eia_flags.
-It thereby asserts support for this document's requirements for its
-role and the bindings it selects. A server MUST set the response bit
-only if the request bit is set and it supports those requirements.
-The feature is negotiated only when both bits are set. The ordinary
-clientid confirmation and state-protection rules in {{RFC8881}} apply.
+EXCHGID4_FLAG_USE_TRUST_STATEID requests support for this document's
+requirements for the requester's role and selected binding.
+EXCHGID4_FLAG_USE_PNFS_CONTROL requests a control-purpose clientid4
+for metadata-server-to-data-server control operations. These are
+separate properties: ordinary pNFS clients negotiate trusted-stateid
+support without requesting a control-purpose identity.
 
-The requested and acknowledged values are properties of the clientid4.
-They apply to all its sessions and remain fixed after confirmation.
-For an existing confirmed clientid4, a server MUST reject an
-EXCHANGE_ID with a different requested value with NFS4ERR_INVAL,
-after the normal client-identity and security checks. A consistent
-request returns the recorded acknowledged value. Changing this
-property requires a new clientid4. Trunking, reconnection, and
-session replacement do not change it. Recovery with a new clientid4
-requires negotiation again.
+A requester MUST set each requested bit in eia_flags. A server MUST
+set a bit in eir_flags only if that request bit is set and the
+server supports the corresponding property. Each property is
+negotiated only when its request and response bits are both set.
+The ordinary clientid confirmation and state-protection rules in
+{{RFC8881}} apply.
 
-A server unaware of the bit can reject EXCHANGE_ID with NFS4ERR_INVAL.
-The requester MAY retry without the bit, but that exchange cannot
-enable this feature. A response omitting the bit also leaves the
-feature disabled. Implementation identifiers and deployment policy
-do not substitute for this exchange.
+A request setting EXCHGID4_FLAG_USE_PNFS_CONTROL MUST also set
+EXCHGID4_FLAG_USE_PNFS_DS. It MUST NOT set
+EXCHGID4_FLAG_USE_PNFS_MDS or EXCHGID4_FLAG_USE_NON_PNFS. After the
+normal client-identity and security checks, a server MUST reject
+an EXCHANGE_ID that violates these combinations with NFS4ERR_INVAL.
+A server MUST acknowledge the control-purpose bit only if it also
+returns EXCHGID4_FLAG_USE_PNFS_DS. The requester MUST verify that
+returned role bit and MUST NOT use the clientid4 for control
+operations if it is absent. The prohibition concerns request
+flags; a server with both pNFS roles can still return the role
+combination permitted by {{Section 13.1 of RFC8881}}.
 
-A data server MUST reject the three control operations with
-NFS4ERR_NOTSUPP when the control clientid4 has not negotiated this
-feature. The authority checks in {{sec-control-session}} precede
-this check. A consuming specification defines binding selection for
-its layout type; {{sec-flex-device}} defines this document's binding.
+The requested and acknowledged values of both properties belong to
+the clientid4. They apply to all its sessions and remain fixed after
+confirmation. For an existing confirmed clientid4, a server MUST
+reject an EXCHANGE_ID changing either requested value with
+NFS4ERR_INVAL, after the normal client-identity and security checks.
+A consistent request returns the recorded acknowledged values.
+Changing either property requires a new clientid4. Control-purpose
+and ordinary client identities MUST use distinct client owners and
+clientids on the same server. Trunking, reconnection, and session
+replacement do not change these properties. Recovery with a new
+clientid4 requires negotiation again.
+
+A server unaware of a requested bit can reject EXCHANGE_ID with
+NFS4ERR_INVAL. A requester MAY retry with fewer bits, but omitted or
+unacknowledged bits remain disabled. In particular, an exchange
+without negotiated EXCHGID4_FLAG_USE_PNFS_CONTROL cannot authorize
+these control operations. Requesting EXCHGID4_FLAG_USE_PNFS_MDS is
+not an alternative control-purpose negotiation. Implementation
+identifiers and deployment policy do not substitute for the exchange.
+
+The authority and control-purpose checks in {{sec-control-session}}
+precede the trusted-stateid feature check. Once those checks succeed,
+a data server MUST reject the three control operations with
+NFS4ERR_NOTSUPP if that clientid4 has not negotiated
+EXCHGID4_FLAG_USE_TRUST_STATEID. A consuming specification defines
+binding selection for its layout type; {{sec-flex-device}} defines
+this document's binding.
 
 # Binding to the Flexible File Layout {#sec-flex-files}
 
@@ -1038,17 +1065,19 @@ BSD License specified in the IETF Trust Legal Provisions Relating
 to IETF Documents. The copyright notice and license provisions
 of this document apply to the extracted code.
 
-## Feature Bit {#sec-feature-bit}
+## Feature Flags {#sec-feature-bit}
 
-The following flag is added to EXCHANGE_ID's eia_flags and eir_flags
+The following flags are added to EXCHANGE_ID's eia_flags and eir_flags
 for NFSv4.2:
 
 ~~~ xdr
 /// const EXCHGID4_FLAG_USE_TRUST_STATEID = 0x00080000;
+/// const EXCHGID4_FLAG_USE_PNFS_CONTROL = 0x00400000;
 ~~~
 
-{{sec-feature-negotiation}} defines its request, result, and
-clientid-scoped semantics. It does not alter EXCHGID4_FLAG_MASK_PNFS.
+{{sec-feature-negotiation}} defines their request, result, and
+clientid-scoped semantics. Neither flag alters
+EXCHGID4_FLAG_MASK_PNFS.
 
 ## Error Code {#sec-trust-required}
 
@@ -1489,7 +1518,8 @@ This document requires no IANA actions. It retains the existing
 LAYOUT4_FLEX_FILES layout type and introduces no registry.
 The NFSv4.2 operation numbers 89, 90, and 91 are specified in this
 Standards Track document under the extension rules of {{RFC8178}}.
-The EXCHGID4_FLAG_USE_TRUST_STATEID flag is defined by this document
+The EXCHGID4_FLAG_USE_TRUST_STATEID and
+EXCHGID4_FLAG_USE_PNFS_CONTROL flags are defined by this document
 under the same rules.
 The error value NFS4ERR_TRUST_REQUIRED (10112) is also defined by
 this document and does not extend an IANA registry.
