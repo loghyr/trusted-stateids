@@ -238,3 +238,15 @@ draft repository, and no draft or Git branch was published.
     admission and recovery. Session/filehandle maintenance and
     read-only attribute queries retain base rules. This resolves
     consolidated RFC2119-2 without expanding the initial binding.
+24. NORMATIVE: add OPTIONAL EXCHANGE_ID feature bit
+    EXCHGID4_FLAG_USE_TRUST_STATEID (0x00080000). Negotiate it on
+    NFSv4.2 control, metadata, and data sessions; keep request/result
+    settings fixed for a confirmed clientid. The negotiated metadata
+    clientid plus a v1 NFSv4.2 tightly coupled device selects this
+    binding, excluding an indistinguishable legacy model. No bit means
+    no trusted binding or new recovery error. The old anonymous probe
+    is used only after negotiation, excluding earlier semantics.
+    This resolves consolidated STRUCTURE-1 and the discovery part
+    of XREF-1. The proposed bit does not overlap the published base
+    or locally inspected erasure/proxy/recall-device draft bits;
+    publication still requires coordinated value review.

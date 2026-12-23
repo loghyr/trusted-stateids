@@ -235,7 +235,9 @@ retain authorization that the metadata server has to renew or revoke.
 ## Control Sessions and Issuer Identity {#sec-control-session}
 
 The metadata server sends control operations on an NFSv4.2 session
-established with the data server. The metadata server MUST present
+established with the data server. It MUST negotiate the feature in
+{{sec-feature-negotiation}} for that control clientid4.
+The metadata server MUST present
 EXCHGID4_FLAG_USE_PNFS_MDS in its EXCHANGE_ID arguments for that
 control identity. The data server MUST reject a control operation
 received on any other session with NFS4ERR_PERM.
@@ -273,7 +275,9 @@ the caller.
 ## Capability Discovery {#sec-discovery}
 
 The metadata server probes support after establishing an authorized
-control session. The probe uses PUTROOTFH followed by TRUST_STATEID
+control session with the feature negotiated. An earlier implementation
+that does not acknowledge the feature is ineligible even if it returns
+NFS4ERR_INVAL for the probe. The probe uses PUTROOTFH followed by TRUST_STATEID
 with the anonymous stateid, zero client identifiers, READ iomode, a
 zero
 expiry, and an empty principal:
@@ -601,6 +605,42 @@ server access until the required trust entries have been installed.
 The metadata server MUST NOT blindly renew records whose associated
 client state was not recovered or whose authorization was withdrawn.
 
+## Feature Negotiation {#sec-feature-negotiation}
+
+EXCHGID4_FLAG_USE_TRUST_STATEID is an OPTIONAL NFSv4.2 feature bit
+in EXCHANGE_ID's eia_flags and eir_flags. {{sec-feature-bit}} defines
+its value. It is outside EXCHGID4_FLAG_MASK_PNFS and does not change
+the server-role flags or confer control authority.
+
+An entity requesting this feature MUST set the bit in eia_flags.
+It thereby asserts support for this document's requirements for its
+role and the bindings it selects. A server MUST set the response bit
+only if the request bit is set and it supports those requirements.
+The feature is negotiated only when both bits are set. The ordinary
+clientid confirmation and state-protection rules in {{RFC8881}} apply.
+
+The requested and acknowledged values are properties of the clientid4.
+They apply to all its sessions and remain fixed after confirmation.
+For an existing confirmed clientid4, a server MUST reject an
+EXCHANGE_ID with a different requested value with NFS4ERR_INVAL,
+after the normal client-identity and security checks. A consistent
+request returns the recorded acknowledged value. Changing this
+property requires a new clientid4. Trunking, reconnection, and
+session replacement do not change it. Recovery with a new clientid4
+requires negotiation again.
+
+A server unaware of the bit can reject EXCHANGE_ID with NFS4ERR_INVAL.
+The requester MAY retry without the bit, but that exchange cannot
+enable this feature. A response omitting the bit also leaves the
+feature disabled. Implementation identifiers and deployment policy
+do not substitute for this exchange.
+
+A data server MUST reject the three control operations with
+NFS4ERR_NOTSUPP when the control clientid4 has not negotiated this
+feature. The authority checks in {{sec-control-session}} precede
+this check. A consuming specification defines binding selection for
+its layout type; {{sec-flex-device}} defines this document's binding.
+
 # Binding to the Flexible File Layout {#sec-flex-files}
 
 ## Device Information and Compatibility {#sec-flex-device}
@@ -612,19 +652,21 @@ ffdv_tightly_coupled equal to TRUE. It MUST confirm support as
 specified in {{sec-discovery}} before issuing a layout that relies on
 this binding.
 
-The boolean reports the applicable coupling model to the client. It
-does not distinguish this control protocol from another tightly
-coupled implementation. The metadata server chooses the control
-mechanism, and the client presents the stateid supplied in the
-layout.
+The client MUST use NFSv4.2 and negotiate the feature in
+{{sec-feature-negotiation}} with both the metadata server and each
+data server. Requesting LAYOUT4_FLEX_FILES under that negotiated
+metadata server clientid4 asserts support for this binding, including
+identity isolation and {{sec-flex-recovery}}. The metadata server
+MUST NOT issue this binding to a clientid4 without that negotiation.
 
-Implementing the flexible file v1 layout or NFSv4.2 does not by itself
-establish support for NFS4ERR_TRUST_REQUIRED. A deployment using this
-binding MUST ensure that its clients implement separate layout and
-trusted stateids, identity-isolated grant use in {{sec-flex-stateid}},
-and the recovery procedure in
-{{sec-flex-recovery}}. The existing coupling boolean advertises
-neither client capability.
+For that clientid4, the combination of LAYOUT4_FLEX_FILES, NFSv4.2
+device version, and ffdv_tightly_coupled equal to TRUE selects this
+binding. The metadata server MUST NOT issue an indistinguishable
+legacy tightly coupled device under that clientid4. Other device
+versions and loosely coupled devices retain their original rules.
+Without negotiation, the existing coupling boolean does not select
+this protocol. A client that needs a different selection establishes
+a clientid4 with the corresponding feature setting.
 
 The single ffds_stateid in ff_data_server4 applies to every
 corresponding ffds_fh_vers entry. The metadata server MUST NOT
@@ -757,7 +799,10 @@ omit stripe members in a way that changes the file's stripe mapping.
 If no permissible layout remains, it MUST return
 NFS4ERR_LAYOUTTRYLATER and withdraw any unused registrations.
 
-Clients send ordinary NFSv4 READ and WRITE operations. Before
+Clients send ordinary NFSv4 READ and WRITE operations. On a binding
+filehandle, the data server MUST return NFS4ERR_BAD_STATEID if the
+clientid4 of the data session has not negotiated the feature. It MUST NOT
+return NFS4ERR_TRUST_REQUIRED on such a session. Before
 admitting one under this binding, the data server MUST verify:
 
 1. The filehandle selects the authorized issuer and file.
@@ -982,6 +1027,18 @@ The code components in this document are subject to the Revised
 BSD License specified in the IETF Trust Legal Provisions Relating
 to IETF Documents. The copyright notice and license provisions
 of this document apply to the extracted code.
+
+## Feature Bit {#sec-feature-bit}
+
+The following flag is added to EXCHANGE_ID's eia_flags and eir_flags
+for NFSv4.2:
+
+~~~ xdr
+/// const EXCHGID4_FLAG_USE_TRUST_STATEID = 0x00080000;
+~~~
+
+{{sec-feature-negotiation}} defines its request, result, and
+clientid-scoped semantics. It does not alter EXCHGID4_FLAG_MASK_PNFS.
 
 ## Error Code {#sec-trust-required}
 
@@ -1416,6 +1473,8 @@ This document requires no IANA actions. It retains the existing
 LAYOUT4_FLEX_FILES layout type and introduces no registry.
 The NFSv4.2 operation numbers 89, 90, and 91 are specified in this
 Standards Track document under the extension rules of {{RFC8178}}.
+The EXCHGID4_FLAG_USE_TRUST_STATEID flag is defined by this document
+under the same rules.
 The error value NFS4ERR_TRUST_REQUIRED (10112) is also defined by
 this document and does not extend an IANA registry.
 

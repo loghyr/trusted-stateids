@@ -41,6 +41,17 @@ def assemble(base, draft):
     if re.search(r"^\s*///", base, re.M):
         base = extract(base)
     extension = extract(draft)
+    flag = re.search(
+        r"\bconst EXCHGID4_FLAG_USE_TRUST_STATEID\s*=\s*(0x[0-9A-Fa-f]+)\s*;",
+        extension,
+    )
+    if not flag or int(flag.group(1), 16) != 0x00080000:
+        raise ValueError("trusted-stateid feature bit must be 0x00080000")
+    for name, value in re.findall(
+        r"\bconst (EXCHGID4_FLAG_\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+)", base
+    ):
+        if name == "EXCHGID4_FLAG_USE_TRUST_STATEID" or int(value, 0) & 0x00080000:
+            raise ValueError(f"trusted-stateid feature bit collides with {name}")
     status = re.search(r"^NFS4ERR_TRUST_REQUIRED\s*=\s*(\d+)\b", draft, re.M)
     if not status or int(status.group(1)) != 10112:
         raise ValueError("NFS4ERR_TRUST_REQUIRED must have value 10112")
