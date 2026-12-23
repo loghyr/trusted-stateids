@@ -4,9 +4,11 @@ Working source for the individual Internet-Draft
 `draft-haynes-nfsv4-trusted-stateids`.
 
 The draft defines TRUST_STATEID, REVOKE_STATEID, and
-BULK_REVOKE_STATEID, with a complete binding to the Flexible File
+BULK_REVOKE_STATEID, with a proposed binding to the Flexible File
 layout in RFC 8435. It has no normative dependency on Flex Files v2.
-The operation numbers remain 89, 90, and 91.
+The operation numbers remain 89, 90, and 91. NFSv4.2 EXCHANGE_ID
+feature negotiation selects the updated contract on the metadata,
+data, and control paths.
 NFS4ERR_TRUST_REQUIRED (10112) supports restoration through
 LAYOUTERROR reporting and bounded client backoff.
 Each trusted stateid authorizes one identity. Multiple identities
@@ -43,7 +45,7 @@ make check-xdr BASE_NFS4_XDR=/path/to/rfc7863.txt
 ```
 
 The base input can be RFC 7863 text with extraction sentinels or its
-already extracted XDR. The check assembles the added error,
+already extracted XDR. The check assembles the added feature flag, error,
 operation, and dispatch definitions in a temporary directory and
 invokes `rpcgen`.
 It does not modify the base file.

@@ -128,8 +128,9 @@ They are not claims that the parent already specified these behaviors.
     restored registration, and restoration errors are not returned
     as report-processing errors. No new completion operation,
     callback, result field, or reply meaning is introduced.
-    Client support is a deployment requirement; the existing
-    coupling boolean does not advertise it. The error value follows
+    Client support was initially a deployment requirement; the
+    coupling boolean alone does not advertise it. Decision 24 replaces
+    that approach with explicit feature negotiation. The error value follows
     the companion drafts' values through 10111; it is absent from
     the published RFC 7863 XDR and the current companion sources.
 18. **NORMATIVE: principal isolation (2026-12-23).** At the author's
@@ -188,10 +189,10 @@ visible in the introduction and grant-path section. It establishes
 DS authorization state before LAYOUTGET completes. Moving that
 work to the MDS does not remove its state or latency costs.
 
-## Initial validation
+## Initial validation (commit 9163874796ba)
 
-- Text, HTML, and PDF generation passed. The paginated text and
-  its PDF contain 26 pages.
+- The initial text, HTML, and PDF generation passed. That revision's
+  paginated text and PDF contain 26 pages; this is not a current count.
 - Template lint, source checks, and `git diff --check` passed.
 - The extracted declarations, operation numbers, and the draft's
   actual dispatch amendments compile with `rpcgen` against the
@@ -203,8 +204,10 @@ work to the MDS does not remove its state or latency costs.
 - Independent protocol review identified four important issues
   concerning shared principal state, partial returns, mandatory
   locks, and target-client identity. The draft resolves them as
-  recorded in decisions 13-16; follow-up review found no remaining
-  blocking or important issue in those changes.
+  recorded in decisions 13-16. That follow-up covered those changes;
+  it did not assess the later identity, concurrency, or recovery design.
+  Independent reviews of commit 983d2f32b5cc on 2026-12-23 produced
+  the corrections recorded below.
 
 The local template dependency is based on i-d-template commit
 `6f6a1901c242c65c5a6709427d2a0b447514ae2b`. Its ignored dependency
