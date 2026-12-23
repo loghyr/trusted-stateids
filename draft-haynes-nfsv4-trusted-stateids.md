@@ -320,10 +320,11 @@ session established independently at the data server.
 {{sec-principals}} specifies the identity checks available on data
 I/O.
 
-The client tag is opaque to this protocol. The metadata server MUST
-keep a nonzero tag bound to one target client while any authorization
-using it remains live. Zero indicates that this binding does not use
-a client tag on data I/O. A consuming specification defines any
+The metadata server assigns the client tag. Zero indicates that this
+binding does not use a client tag on data I/O. Nonzero values have no
+protocol-defined internal structure. The metadata server MUST keep
+each nonzero tag bound to one target client while any authorization
+using it remains live. A consuming specification defines any
 additional tag allocation, carriage, and validation rules.
 
 Registration for an existing entry MUST retain the target client,
