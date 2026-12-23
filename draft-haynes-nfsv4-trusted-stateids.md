@@ -28,6 +28,7 @@ author:
 
 normative:
   RFC2203:
+  RFC2743:
   RFC4121:
   RFC4506:
   RFC5531:
@@ -362,14 +363,25 @@ protocol. This specification provides the new-stateid path.
 
 ## Principal Binding {#sec-principals}
 
-For RPCSEC_GSS data I/O, tsa_principal identifies the principal that
-the metadata server has authorized to use the grant. It is the
-Kerberos principal name displayed by the GSS mechanism {{RFC4121}}.
-The metadata server and data server MUST use compatible principal
-naming and realm policy. The data server MUST compare the
-authenticated data RPC principal with an authorized principal binding
-for the entry before admitting I/O. It MUST return NFS4ERR_ACCESS on
-a mismatch.
+For RPCSEC_GSS data I/O, tsa_principal identifies the authenticated
+principal that the metadata server authorized to use the grant.
+The metadata server MUST copy the client's GSS display name into
+tsa_principal without case folding, realm rewriting, or normalization.
+The display name is obtained using GSS_Display_name
+({{Section 2.4.4 of RFC2743}}). The Kerberos V5 GSS mechanism is
+specified in {{RFC4121}}.
+
+The data server MUST compare the authenticated data RPC's GSS
+display name with tsa_principal for equality of octets. It MUST NOT
+case fold, normalize, or otherwise translate either name before
+comparison. It MUST return NFS4ERR_ACCESS on a mismatch.
+
+GSS display-name syntax is locally selected
+({{Section 1.1.5 of RFC2743}}). A deployment using this binding MUST
+use the same GSS mechanism and compatible UTF-8 display-name
+representations on the metadata and data paths. Otherwise, the
+metadata server MUST NOT issue trusted grants for those paths.
+The utf8str_cs type alone does not define principal equality.
 
 The metadata server MUST independently authorize the named principal
 for the file and requested mode. Authentication to the control
@@ -1043,8 +1055,10 @@ tsa_expire:
 tsa_principal:
 : The authorized data principal, or the empty string for the
   AUTH_SYS model, as defined in {{sec-principals}}. A normal
-  request naming an unsupported principal mechanism or naming
-  syntax MUST fail with NFS4ERR_INVAL.
+  request containing a principal outside the data server's configured
+  naming syntax MUST fail with NFS4ERR_INVAL. The field carries no
+  GSS mechanism identifier; mechanism compatibility follows
+  {{sec-principals}}.
 
 The operation returns only a status. Successful registration returns
 NFS4_OK. It does not create a data-server-generated stateid, open

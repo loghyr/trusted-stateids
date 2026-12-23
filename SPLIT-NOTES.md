@@ -210,3 +210,12 @@ The local template dependency is based on i-d-template commit
 `6f6a1901c242c65c5a6709427d2a0b447514ae2b`. Its ignored dependency
 directories belong to this repository. No remote was added to the
 draft repository, and no draft or Git branch was published.
+
+## Independent review corrections (2026-12-23)
+
+20. NORMATIVE: restore the original octet-exact GSS display-name
+    comparison contract, including unchanged carriage and compatible
+    mechanism/display-name requirements. RFC 2743 specifies the API
+    and explains the portability limit of printable names. Registration
+    validates configured name syntax; it cannot decode an absent
+    mechanism identifier. This resolves consolidated SEC-1.
