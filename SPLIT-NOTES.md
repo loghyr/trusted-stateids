@@ -260,3 +260,17 @@ draft repository, and no draft or Git branch was published.
     general persistent-error guidance in RFC 7862 Section 15.6.4.
     This resolves consolidated STRUCTURE-2; reply semantics stay
     notification-only.
+26. NORMATIVE consumer follow-through: flexfiles-v2 commits
+    2db1ab18108a and 2d476dab0d01 remove duplicate operation authority
+    and define the v2 binding, including fixed-position unavailable
+    members selected by the author. See the consumer's
+    TRUSTED-STATEIDS-MIGRATION.md for identity, writer-tag, private
+    generation, proxy-leg, and escrow consequences. The control
+    document retains no normative dependency on that consumer.
+
+The follow-up review of the implemented control changes found no
+remaining blocking or important issue in its scope. A separate
+consumer review found lifecycle, mirror-membership, proxy-leg, and
+retention interactions; those were corrected before the consumer
+commits above. These are scoped document reviews, not implementation
+or interoperability results.
