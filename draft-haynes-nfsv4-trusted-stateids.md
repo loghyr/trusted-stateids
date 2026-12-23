@@ -20,6 +20,7 @@ venue:
   type: Working Group
   mail: nfsv4@ietf.org
   arch: https://mailarchive.ietf.org/arch/browse/nfsv4/
+  github: loghyr/trusted-stateids
 
 author:
   - ins: T. Haynes

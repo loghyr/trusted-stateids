@@ -16,8 +16,9 @@ can hold concurrent trusted grants for a file while sharing the
 client's layout-control state. Cross-user authorization reuse is
 prohibited.
 
-This repository is local. No remote, hosted editor's copy, or
-Datatracker submission has been configured.
+Source: [loghyr/trusted-stateids](https://github.com/loghyr/trusted-stateids).
+The GitHub repository hosts the working source and CI artifacts.
+No Datatracker submission or hosted editor's copy is configured.
 
 ## Build
 

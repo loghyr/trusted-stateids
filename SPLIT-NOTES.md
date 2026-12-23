@@ -274,3 +274,10 @@ consumer review found lifecycle, mirror-membership, proxy-leg, and
 retention interactions; those were corrected before the consumer
 commits above. These are scoped document reviews, not implementation
 or interoperability results.
+
+## GitHub source hosting (2026-12-23)
+
+At the author's request, the working repository is hosted at
+https://github.com/loghyr/trusted-stateids. This updates the
+local-only hosting status recorded above. It does not submit
+the Internet-Draft or change its protocol or review status.
