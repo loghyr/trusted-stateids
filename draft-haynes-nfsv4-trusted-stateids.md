@@ -371,7 +371,7 @@ bindings in one entry. A conflicting request MUST fail with
 NFS4ERR_INVAL. A change between those authentication models requires
 a fresh stateid.
 
-## Grant Path and Cost {#sec-layoutget}
+## Registration Before Layout Grant {#sec-layoutget}
 
 Before returning a layout that relies on registered authorization,
 the metadata server MUST install the required entries on every data
@@ -384,14 +384,6 @@ failure or timeout still affects the grant path. The metadata server
 MUST NOT return a layout whose advertised data access depends on a
 failed registration. The Flexible File binding specifies the
 permissible partial result in {{sec-flex-grant}}.
-
-The data server returns only an operation status. The filehandle is
-already known, and the metadata server chooses the stateid. There is
-no client-to-data-server OPEN exchange for this purpose. There is
-nevertheless a data server authorization record and an acknowledgment
-on the layout grant path. Layout caching can amortize this cost
-across application opens; the registration lifetime follows the
-layout authorization.
 
 ## Expiry and Renewal {#sec-expiry}
 
