@@ -1438,6 +1438,12 @@ grant. A metadata server applies the validation requirements in
 use the error report to select a new device, principal, or set of
 rights. Only a protected control operation restores authorization.
 
+The distinct error can disclose authorization-state loss in the
+filehandle's issuer context. Data server endpoint access policy and
+ordinary RPC authentication determine which callers can observe
+that recovery information. Restricting endpoint access limits the
+disclosure of that distinction.
+
 ## Resource Limits and Availability
 
 Registrations consume data server resources. Retired stateid records
