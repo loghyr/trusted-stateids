@@ -26,7 +26,7 @@ def amend(text, declaration, suffix):
     if not match:
         raise ValueError(f"cannot find base declaration: {declaration}")
     body = match.group(2)
-    if declaration == "enum nfs_opnum4":
+    if declaration in ("enum nfs_opnum4", "enum nfsstat4"):
         body = body.rstrip() + ",\n" + suffix
     else:
         default = re.search(r"\n\s*default\s*:", body)
@@ -41,6 +41,13 @@ def assemble(base, draft):
     if re.search(r"^\s*///", base, re.M):
         base = extract(base)
     extension = extract(draft)
+    status = re.search(r"^NFS4ERR_TRUST_REQUIRED\s*=\s*(\d+)\b", draft, re.M)
+    if not status or int(status.group(1)) != 10112:
+        raise ValueError("NFS4ERR_TRUST_REQUIRED must have value 10112")
+    errors = dict(re.findall(r"\b(NFS4ERR_\w+)\s*=\s*(\d+)", base))
+    if "NFS4ERR_TRUST_REQUIRED" in errors or status.group(1) in errors.values():
+        raise ValueError("NFS4ERR_TRUST_REQUIRED collides with base XDR")
+    base = amend(base, "enum nfsstat4", "    NFS4ERR_TRUST_REQUIRED = 10112")
     numbers = {}
     for name in OPERATIONS:
         match = re.search(rf"^OP_{name}\s*=\s*(\d+)", draft, re.M)
@@ -103,7 +110,7 @@ def main():
             source = Path(directory) / "nfs4_ext.x"
             source.write_text(combined)
             subprocess.run([rpcgen, "-h", str(source)], check=True, stdout=subprocess.DEVNULL)
-        print("RFC 7863 plus operation numbers 89/90/91 and both dispatch unions: rpcgen passed")
+        print("RFC 7863 plus error 10112, operations 89/90/91, and both dispatch unions: rpcgen passed")
         return 0
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)

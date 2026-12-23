@@ -59,6 +59,8 @@ def main():
     ):
         if not re.search(rf"^OP_{name}\s*=\s*{number}\b", text, re.M):
             errors.append(f"unexpected operation number: {name}")
+    if not re.search(r"^NFS4ERR_TRUST_REQUIRED\s*=\s*10112\b", text, re.M):
+        errors.append("NFS4ERR_TRUST_REQUIRED must have value 10112")
 
     code = False
     code_kind = None

@@ -464,10 +464,29 @@ consequences and their ordering with the revocation barrier.
 
 ## Data Server Recovery {#sec-ds-recovery}
 
-A data server that loses its authorization state MUST reject affected
-stateids with NFS4ERR_BAD_STATEID until the metadata server registers
-new authorization. It MUST NOT reconstruct authorization from an I/O
-request, a filehandle alone, or a cached successful reply.
+A data server that loses authorization state MUST mark the affected
+issuer contexts as requiring re-registration. If it cannot identify
+those contexts, it MUST mark every configured issuer context.
+
+Within a marked context, a missing entry for a non-special stateid
+MUST result in NFS4ERR_TRUST_REQUIRED unless retained information
+establishes that the stateid is invalid, expired, or revoked. Those
+known failures MUST result in NFS4ERR_BAD_STATEID. A valid restored
+entry remains usable while its issuer context is marked.
+{{sec-trust-required}} defines the new error and its allowed uses.
+
+The missing entry does not establish whether the stateid was
+previously authorized. The metadata server makes that determination
+from its own records. The data server MUST NOT reconstruct
+authorization from an I/O request, a filehandle alone, or a cached
+successful reply.
+
+Registering one entry does not establish that every missing grant
+has been restored. The data server MUST retain the recovery marker
+until an issuer-wide BULK_REVOKE_STATEID completes for that context.
+That operation explicitly withdraws the old grants and clears the
+recovery marker. A subsequently missing entry then results in
+NFS4ERR_BAD_STATEID, as in an unmarked context.
 
 Normal NFSv4 server-instance and session recovery in {{RFC8881}}
 applies. A data server can persist trust entries only if it also
@@ -478,8 +497,9 @@ it MUST discard them. Persistence does not extend an expiry.
 The metadata server can re-register still-valid grants after
 reconnecting. If there is uncertainty about revocation history, it
 MUST clear the affected issuer scope and create fresh registered
-stateids. An old stateid remains invalid while the client reacquires
-a layout.
+stateids. A client whose grant was withdrawn obtains a new layout.
+A still-valid grant can instead be restored through the recovery
+procedure in {{sec-flex-recovery}} without returning the layout.
 
 ## Metadata Server Recovery {#sec-mds-recovery}
 
@@ -518,6 +538,12 @@ does not distinguish this control protocol from another tightly
 coupled implementation. The metadata server chooses the control
 mechanism, and the client presents the stateid supplied in the
 layout.
+
+Implementing the flexible file v1 layout or NFSv4.2 does not by itself
+establish support for NFS4ERR_TRUST_REQUIRED. A deployment using this
+binding MUST ensure that its clients implement the recovery
+procedure in {{sec-flex-recovery}}. The existing coupling boolean
+does not advertise that client capability.
 
 The single ffds_stateid in ff_data_server4 applies to every
 corresponding ffds_fh_vers entry. The metadata server MUST NOT
@@ -620,10 +646,13 @@ admitting one under this binding, the data server MUST verify:
 5. The normal credential and file access checks required by
    {{Section 2.2 of RFC8435}} succeed.
 
-The data server MUST return NFS4ERR_BAD_STATEID for missing, expired,
-or revoked authorization. It MUST return NFS4ERR_ACCESS for a failed
-principal binding or an operation outside the registered mode. Other
-file and credential errors retain their normal meanings.
+For missing authorization, the data server MUST select
+NFS4ERR_TRUST_REQUIRED or NFS4ERR_BAD_STATEID according to
+{{sec-ds-recovery}}. Known expired or revoked authorization MUST
+result in NFS4ERR_BAD_STATEID. The data server MUST return
+NFS4ERR_ACCESS for a failed principal binding or an operation outside
+the registered mode. Other file and credential errors retain their
+normal meanings.
 
 The tightly coupled file ownership, mode, and ACL requirements of
 {{Section 2.2 of RFC8435}} remain applicable. A trusted stateid
@@ -652,20 +681,77 @@ reusing the authorization scope for conflicting access. A lease
 expiry or unanswered recall requires the barrier in
 {{sec-revocation}}.
 
-A data server authorization failure does not tell the client whether
-the grant expired, was revoked, or was lost in a data server failure.
-The client MUST stop using the affected authorization and report the
-error using the Flexible File error-reporting procedures in
-{{Section 7 of RFC8435}}. It MUST return the affected layout and
-obtain a new layout before resuming data server I/O under this
-binding. It can use the metadata server I/O path where that path is
-permitted.
+On NFS4ERR_TRUST_REQUIRED, the client MUST suspend the affected data
+I/O and report the error using LAYOUTERROR
+({{Section 15.6 of RFC7862}}). The report uses the metadata server
+filehandle, current layout stateid, affected byte range, device ID,
+and the operation that returned the error. The client MUST maintain
+one recovery attempt per layout and device and send one report for
+that attempt. Further affected I/O joins the existing attempt. The
+client MUST NOT send another report merely because a data retry
+receives the same error. Retransmission of an unanswered report
+follows the normal NFSv4 session rules.
 
-The metadata server determines whether to renew an unrevoked entry,
-repair the device mapping, or issue fresh authorization. An error
-report alone MUST NOT cause the metadata server to restore a revoked
-grant. The metadata server MUST check the target client's current
-lease and authorization before registering replacement access.
+A metadata server implementing this binding MUST support processing
+that report. It MUST verify that the reporting client holds the
+identified layout, that the device belongs to it, and that the
+client's lease and authorization remain valid. If those checks
+succeed and the existing grant remains recoverable, it MUST attempt
+to register the grant's required principal bindings on the reporting
+device using TRUST_STATEID and its own grant records. It MUST
+coalesce concurrent reports for the same grant and device while
+restoration is pending. An error report MUST NOT
+restore a revoked grant or extend authorization beyond the client's
+current lease. When the checks fail, normal layout revocation and
+recovery apply.
+
+LAYOUTERROR retains the reply semantics in
+{{Section 15.6.3 of RFC7862}}. NFS4_OK acknowledges the report; it
+does not assert that registration has been restored. A failure to
+restore registration MUST NOT be returned as an error in processing
+the report. Errors associated with the reported layout stateid or
+file retain their base protocol meanings.
+
+The client MUST choose a positive initial retry delay, a finite
+maximum delay no smaller than the initial delay, and a positive,
+finite total recovery budget. The budget starts
+at the first NFS4ERR_TRUST_REQUIRED in the attempt and includes time
+spent reporting the error. It MUST NOT be reset by repeated errors,
+report replies, or retry timeouts. Within that budget, the client
+MUST retry the affected data operation using exponential backoff,
+doubling the delay after another NFS4ERR_TRUST_REQUIRED up to the
+chosen maximum. It MAY add jitter. Each retry MUST be a new NFSv4
+request under normal session sequencing, rather than a replay of
+the completed request that returned the error.
+
+The client can retain the layout while that bounded recovery is in
+progress. It MUST continue its normal lease renewal and callback
+processing. A recall, layout withdrawal, or loss of the client's
+lease MUST end the retry attempt and invoke the applicable normal
+recovery. A successful data operation ends the attempt. A different
+data-operation error ends the attempt and follows that error's
+recovery rules. A LAYOUTERROR error concerning the layout stateid or
+file MUST end the attempt and invoke the applicable recovery rules.
+
+If the budget expires or the report cannot be delivered, the client
+MUST stop issuing new restoration retries. It MUST resolve any
+unanswered data request under the normal NFSv4 session, write
+recovery, and fencing rules before returning the layout or retrying
+the I/O through another path. The budget bounds new restoration
+retries; it does not permit abandoning a WRITE whose execution is
+uncertain.
+
+After resolving outstanding requests, the client MUST return the
+affected layout using the existing flexible file v1 layout
+error-reporting procedures. It then obtains a new layout or uses
+I/O through the metadata server where that path is permitted. A new
+layout request is subject to the existing grant-path failure rules.
+
+For NFS4ERR_BAD_STATEID and other authorization errors, the client
+MUST report the error using the procedures in
+{{Section 7 of RFC8435}}, return the affected layout, and obtain new
+authorization before resuming data server I/O under this binding.
+It can use the metadata server I/O path where that path is permitted.
 
 A client can return part of a whole-file layout using the normal
 LAYOUTRETURN procedures. Such a return does not reduce the rights
@@ -693,6 +779,8 @@ A specification using these control operations MUST define:
   operations, and the required match against the registered tag.
 - Its response to expiry, revocation, data server failure, and
   metadata server failure.
+- Whether NFS4ERR_TRUST_REQUIRED is allowed for its data operations,
+  and how clients report it and bound their restoration retries.
 - The handling of locks and other resources when authorization is
   withdrawn.
 - The client and server capability checks needed to select that
@@ -715,6 +803,32 @@ The code components in this document are subject to the Simplified
 BSD License specified in the IETF Trust Legal Provisions Relating
 to IETF Documents. The copyright notice and license provisions
 of this document apply to the extracted code.
+
+## Error Code {#sec-trust-required}
+
+The following value is added to nfsstat4:
+
+~~~ xdr
+/* Add to enum nfsstat4. */
+NFS4ERR_TRUST_REQUIRED = 10112
+~~~
+
+NFS4ERR_TRUST_REQUIRED indicates that the data server lacks the
+registration needed to validate a stateid in an issuer context
+affected by authorization-state loss. It does not assert that the
+presented stateid was previously valid. The selection rules appear
+in {{sec-ds-recovery}}.
+
+This binding adds NFS4ERR_TRUST_REQUIRED to the allowed errors for
+READ and WRITE against its data server filehandles. A data server
+MUST return it before performing the affected operation's data
+access or modification. It MUST NOT return it for the three control
+operations. A consuming specification can allow it for additional
+data operations by defining the required recovery behavior.
+
+The client reports the error in LAYOUTERROR's de_status and follows
+the bounded retry procedure in {{sec-flex-recovery}}. No change to
+the LAYOUTERROR arguments or results is required.
 
 ## Operation Numbers and Dispatch
 
@@ -1059,6 +1173,12 @@ metadata server to establish a barrier before conflicting access is
 allowed. Recovery does not confer permission to reconstruct
 authorization from an untrusted client request.
 
+NFS4ERR_TRUST_REQUIRED does not prove that the client held a valid
+grant. A metadata server applies the validation requirements in
+{{sec-flex-recovery}} before restoring registration. A client cannot
+use the error report to select a new device, principal, or set of
+rights. Only a protected control operation restores authorization.
+
 ## Resource Limits and Availability
 
 Registrations consume data server resources. Principal bindings,
@@ -1076,6 +1196,12 @@ layouts reduce registration frequency, but renewal and recovery still
 consume control traffic. A deployment can reserve control resources
 for revocation so that new registrations do not prevent withdrawal of
 existing access.
+
+Missing-registration reports can trigger control traffic. The
+metadata server MUST bound outstanding restoration work per client
+and issuer. Client backoff and the fixed recovery budget in
+{{sec-flex-recovery}} limit repeated data requests; they do not
+replace metadata server resource limits.
 
 ## Privacy and Downgrade Policy
 
@@ -1097,6 +1223,8 @@ This document requires no IANA actions. It retains the existing
 LAYOUT4_FLEX_FILES layout type and introduces no registry.
 The NFSv4.2 operation numbers 89, 90, and 91 are specified in this
 Standards Track document under the extension rules of {{RFC8178}}.
+The error value NFS4ERR_TRUST_REQUIRED (10112) is also defined by
+this document and does not extend an IANA registry.
 
 # Acknowledgments
 

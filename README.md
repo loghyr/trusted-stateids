@@ -7,6 +7,8 @@ The draft defines TRUST_STATEID, REVOKE_STATEID, and
 BULK_REVOKE_STATEID, with a complete binding to the Flexible File
 layout in RFC 8435. It has no normative dependency on Flex Files v2.
 The operation numbers remain 89, 90, and 91.
+NFS4ERR_TRUST_REQUIRED (10112) supports restoration through
+LAYOUTERROR reporting and bounded client backoff.
 
 This repository is local. No remote, hosted editor's copy, or
 Datatracker submission has been configured.
@@ -37,8 +39,9 @@ make check-xdr BASE_NFS4_XDR=/path/to/rfc7863.txt
 ```
 
 The base input can be RFC 7863 text with extraction sentinels or its
-already extracted XDR. The check assembles the added operation and
-dispatch definitions in a temporary directory and invokes `rpcgen`.
+already extracted XDR. The check assembles the added error,
+operation, and dispatch definitions in a temporary directory and
+invokes `rpcgen`.
 It does not modify the base file.
 
 The GitHub workflow builds and saves artifacts. It does not upload

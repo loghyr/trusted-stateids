@@ -77,10 +77,11 @@ They are not claims that the parent already specified these behaviors.
     simultaneously be anonymous and registered. Distinct device
     identities separate choices that require different stateids.
     Data I/O requires file access checks in addition to trust.
-12. **NORMATIVE: recovery.** Authorization errors require layout
-    return and reacquisition. An error report cannot revive a
-    revoked grant. Crash recovery preserves or clears the issuer's
-    complete authorization and revocation scope.
+12. **NORMATIVE: recovery.** Invalid authorization requires layout
+    return and reacquisition. Missing registration after a loss of
+    authorization state follows decision 17. An error report cannot
+    revive a revoked grant. Crash recovery preserves or clears the
+    issuer's complete authorization and revocation scope.
 13. **NORMATIVE: shared v1 state.** RFC 8881 Section 12.5.2 gives
     one layout stateid per client/file/layout type. The v1 binding
     consequently shares mode and revocation across its principal
@@ -101,6 +102,27 @@ They are not claims that the parent already specified these behaviors.
     a revocation grouping, not an independently authenticated DS
     session binding. Principal authentication does not by itself
     identify a particular client machine or MDS client incarnation.
+17. **NORMATIVE: missing-registration recovery (2026-12-23).** At
+    the author's request, add NFS4ERR_TRUST_REQUIRED (10112) for
+    missing entries in issuer contexts affected by authorization
+    loss. Retained evidence of invalid, expired, or revoked state
+    still produces BAD_STATEID. A recovery marker persists until an
+    issuer-wide bulk revoke explicitly withdraws the old scope.
+    The client reports once with LAYOUTERROR and retries data I/O
+    with bounded exponential backoff. It retains the layout during
+    that attempt, maintains normal lease/callback processing, and
+    falls back to layout return/reacquisition when recovery fails.
+    Budget expiry stops new restoration retries; unresolved data
+    requests, including uncertain WRITEs, retain their ordinary
+    session recovery and fencing obligations before fallback.
+    LAYOUTERROR remains a notification: NFS4_OK does not acknowledge
+    restored registration, and restoration errors are not returned
+    as report-processing errors. No new completion operation,
+    callback, result field, or reply meaning is introduced.
+    Client support is a deployment requirement; the existing
+    coupling boolean does not advertise it. The error value follows
+    the companion drafts' values through 10111; it is absent from
+    the published RFC 7863 XDR and the current companion sources.
 
 ## Review limits
 
