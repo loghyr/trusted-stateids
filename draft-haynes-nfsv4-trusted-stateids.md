@@ -162,8 +162,8 @@ Trust entry:
 Client tag:
 : A 32-bit identifier assigned by the metadata server to a target
   client. A consuming specification can use this compact identifier
-  in its data operations. The Flexible File binding in this document
-  does not transmit a client tag on data I/O.
+  in its data operations. The RFC 8435 flexible file v1 binding in
+  this document does not transmit a client tag on data I/O.
 
 # Relationship to Existing pNFS State Models {#sec-rfc-relationship}
 
@@ -674,11 +674,14 @@ EXCHGID4_FLAG_USE_TRUST_STATEID. A consuming specification defines
 binding selection for its layout type; {{sec-flex-device}} defines
 this document's binding.
 
-# Binding to the Flexible File Layout {#sec-flex-files}
+# Binding to the Flexible File v1 Layout {#sec-flex-files}
 
 ## Device Information and Compatibility {#sec-flex-device}
 
 This binding uses the device and layout structures of {{RFC8435}}.
+Its zero client-tag requirement applies to this flexible file v1
+binding. Other specifications define their own tag requirements
+under {{sec-other-bindings}}.
 The metadata server MUST advertise a trusted-stateid data server with
 ffdv_version equal to 4, ffdv_minorversion equal to 2, and
 ffdv_tightly_coupled equal to TRUE. It MUST confirm support as
@@ -1192,8 +1195,11 @@ tsa_pnfs_clientid:
 
 tsa_client_id:
 : The opaque client tag defined in {{sec-registration}}. It is
-  zero for the Flexible File binding and the capability probe.
-  A consuming specification can define a nonzero tag binding.
+  zero for the RFC 8435 flexible file v1 binding in
+  {{sec-flex-files}} and for the capability probe. A consuming
+  specification can require a nonzero tag for its own data
+  operations; this binding's zero-tag requirement does not apply
+  to those operations.
 
 tsa_iomode:
 : LAYOUTIOMODE4_READ or LAYOUTIOMODE4_RW. The data server MUST reject
