@@ -63,3 +63,14 @@ the draft or publish a website.
 changes from the parent draft, and design limits for author review.
 Follow the shared drafting conventions linked from [STYLE.md](STYLE.md).
 See [CONTRIBUTING.md](CONTRIBUTING.md) for IETF contribution rules.
+
+
+## Submission and publication identity
+
+The base remains draft-haynes-nfsv4-flexfiles-v2 and continues its
+revision history; the separate layout-named candidate is retired.
+Trusted Stateids and Requirements are independent publication groups.
+The base, Chunks, Registry, six encoding documents, Proxy, and Delta
+form one eleven-document normative dependency component. The versioned
+submission set and exact graph are recorded in the Requirements
+repository's PUBLICATION-PLAN.md and PUBLICATION-PLAN.json.

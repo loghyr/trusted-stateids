@@ -10,40 +10,45 @@ consensus: false
 ipr: trust200902
 area: Web and Internet Transport
 workgroup: Network File System Version 4
-keyword: [NFSv4, pNFS, flexible files, stateid, fencing]
-
-stand_alone: yes
-pi: [toc, sortrefs, symrefs, docmapping, comments]
-
+keyword:
+- NFSv4
+- pNFS
+- flexible files
+- stateid
+- fencing
+stand_alone: true
+pi:
+- toc
+- sortrefs
+- symrefs
+- docmapping
+- comments
 venue:
   group: Network File System Version 4
   type: Working Group
   mail: nfsv4@ietf.org
   arch: https://mailarchive.ietf.org/arch/browse/nfsv4/
   github: loghyr/trusted-stateids
-
 author:
-  - ins: T. Haynes
-    name: Thomas Haynes
-    email: loghyr@gmail.com
-
+- ins: T. Haynes
+  name: Thomas Haynes
+  email: loghyr@gmail.com
 normative:
-  RFC2203:
-  RFC2743:
-  RFC4121:
-  RFC4506:
-  RFC5531:
-  RFC7862:
-  RFC7863:
-  RFC8178:
-  RFC8435:
-  RFC8881:
-  RFC9289:
-
+  RFC2203: null
+  RFC2743: null
+  RFC4121: null
+  RFC4506: null
+  RFC5531: null
+  RFC7862: null
+  RFC7863: null
+  RFC8178: null
+  RFC8435: null
+  RFC8881: null
+  RFC9289: null
 informative:
-  RFC1813:
-  RFC5905:
-  RFC8434:
+  RFC1813: null
+  RFC5905: null
+  RFC8434: null
 
 --- abstract
 
