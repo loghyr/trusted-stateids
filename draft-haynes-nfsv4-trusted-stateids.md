@@ -627,6 +627,22 @@ for metadata-server-to-data-server control operations. These are
 separate properties: ordinary pNFS clients negotiate trusted-stateid
 support without requesting a control-purpose identity.
 
+Requesting trusted-stateid support is an explicit choice for an NFS
+client owner and its clientid4. A requester MUST implement the
+requirements for its role and selected binding before requesting
+the feature; NFSv4.2 support alone is insufficient. How an
+implementation selects the setting is a local policy decision.
+Mounts or other contexts sharing a clientid4 share its negotiated
+setting. Concurrent contexts requiring different settings MUST use
+distinct client owners and clientids rather than change a shared
+identity's setting during use.
+
+This selection is not per local user or RPCSEC_GSS principal.
+Several principals MAY use one negotiated clientid4, but their data
+authorizations remain independent under {{sec-principals}}. The
+feature bit does not merge principal bindings or grant control
+purpose to an ordinary data client.
+
 A requester MUST set each requested bit in eia_flags. A server MUST
 set a bit in eir_flags only if that request bit is set and the
 server supports the corresponding property. Each property is
